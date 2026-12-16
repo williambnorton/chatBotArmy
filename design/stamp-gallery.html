@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stamp Lab</title>
+<style>
+  :root { --green:#3fae5c; --bright:#2ecc71; --orange:#e8a33d; --red:#d95f5a; --blue:#4a90d9; --dim:#9aa7ad; --ink:#1e2a30; }
+  body { margin:0; background:#f4f2ec; color:var(--ink); font:14px/1.5 -apple-system, "Segoe UI", sans-serif; padding:24px 32px 60px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  .sub { color:#5a6b73; margin:0 0 28px; max-width:70em; }
+  h2 { font-size:16px; margin:36px 0 2px; }
+  .note { color:#5a6b73; margin:0 0 10px; font-size:13px; max-width:70em; }
+  table { border-collapse:collapse; }
+  th { font-size:11px; font-weight:600; color:#5a6b73; text-transform:uppercase; letter-spacing:.06em; padding:4px 10px; text-align:center; }
+  td { padding:6px 10px; text-align:center; vertical-align:top; }
+  .stampbox { background:#fff; border:1px solid #ddd6c8; border-radius:6px; padding:8px; box-shadow:0 1px 3px rgba(0,0,0,.06); }
+  .verdict { display:none; }
+</style>
+</head>
+<body>
+<h1>Postage-stamp candidates</h1>
+<p class="sub">Six designs, all drawn from the same measured data. Columns are the five canonical run outcomes.
+Squint test: can you tell the columns apart in under a second, without reading anything?</p>
+<div id="gallery"></div>
+
+<script>
+// ---- The five canonical scenarios (per-bot summarized stances) ----
+// share = importance-weighted agreement (the measured confidence)
+// counts = bots by dominant stance; answered/total for the ticks
+const SCN = [
+  { key:'unanimous', name:'UNANIMOUS',  share:.96, agree:5, nuance:0, oppose:0, silent:0, answered:5, total:5 },
+  { key:'strong',    name:'STRONG',     share:.82, agree:4, nuance:1, oppose:0, silent:0, answered:5, total:5 },
+  { key:'contested', name:'CONTESTED',  share:.52, agree:3, nuance:0, oppose:2, silent:0, answered:5, total:5 },
+  { key:'diffuse',   name:'DIFFUSED',   share:.31, agree:1, nuance:2, oppose:2, silent:0, answered:5, total:5 },
+  { key:'refusals',  name:'REFUSALS',   share:.55, agree:3, nuance:0, oppose:0, silent:2, answered:3, total:5 },
+];
+const COL = (s) => s.silent >= 2 && s.share <= .6 ? '#8a949a'
+  : s.share > .8 ? 'var(--bright)' : s.share > .6 ? 'var(--green)'
+  : s.share >= .4 ? 'var(--orange)' : 'var(--blue)';
+const WORD = (s) => s.silent >= 2 && s.share <= .6 ? 'LOW OVERLAP'
+  : s.share > .6 ? 'STRONG AGREEMENT' : s.share >= .4 ? 'CONTESTED' : 'DIFFUSED';
+const pct = (s) => Math.round(s.share * 100) + '%';
+const S = 150; // stamp edge
+
+// Per-bot view of the same scenarios: each bot's alignment with the consensus
+// (1 = at the center's side, 0 = nowhere near it) plus its stance for color.
+// Bill's perimeter idea needs the individual bots, not just the counts.
+const BOTS = ['GPT', 'Gemini', 'Claude', 'DeepSeek', 'Grok'];
+const PERBOT = {
+  unanimous: [[1,'agree'],[.97,'agree'],[1,'agree'],[.94,'agree'],[.97,'agree']],
+  strong:    [[.95,'agree'],[.9,'agree'],[.55,'nuance'],[.92,'agree'],[.88,'agree']],
+  contested: [[.9,'agree'],[.2,'oppose'],[.85,'agree'],[.15,'oppose'],[.8,'agree']],
+  diffuse:   [[.75,'agree'],[.5,'nuance'],[.2,'oppose'],[.45,'nuance'],[.1,'oppose']],
+  refusals:  [[.9,'agree'],[.12,'silent'],[.85,'agree'],[.12,'silent'],[.8,'agree']],
+};
+const SCOL = { agree:'var(--green)', nuance:'var(--orange)', oppose:'var(--red)', silent:'#a7b1b6' };
+
+// perforated stamp frame wrapper
+function frame(inner, s) {
+  const holes = [];
+  for (let i = 9; i < S; i += 13) holes.push(`M ${i} 3 a3 3 0 1 0 .1 0`, `M ${i} ${S-3} a3 3 0 1 0 .1 0`, `M 3 ${i} a3 3 0 1 0 .1 0`, `M ${S-3} ${i} a3 3 0 1 0 .1 0`);
+  return `<svg width="${S}" height="${S+22}" viewBox="0 0 ${S} ${S+22}" xmlns="http://www.w3.org/2000/svg">
+    <rect x="1" y="1" width="${S-2}" height="${S-2}" rx="4" fill="#fdfcf8" stroke="#cfc7b4"/>
+    <path d="${holes.join(' ')}" fill="#f4f2ec"/>
+    ${inner}
+    <text x="${S/2}" y="${S+15}" text-anchor="middle" font-size="10.5" font-weight="700" letter-spacing=".08em" fill="${COL(s)}">${WORD(s)}</text>
+  </svg>`;
+}
+
+// ---- A. Starburst (current design, baseline) ----
+function starburst(s) {
+  const cx=S/2, cy=S/2, r = 14 + 34*s.share;
+  let rays = '';
+  const dissent = [
+    ...Array(s.oppose).fill(['var(--red)', 1]),
+    ...Array(s.nuance).fill(['var(--orange)', .55]),
+    ...Array(s.silent).fill(['#b8c0c4', .4]),
+  ];
+  dissent.forEach(([c, deg], i) => {
+    const a = -Math.PI/2 + i * (2*Math.PI/Math.max(5, dissent.length*2)) - .35;
+    const len = r + 12 + 30*deg, w = 7;
+    const x1=cx+Math.cos(a)*(r-2), y1=cy+Math.sin(a)*(r-2), x2=cx+Math.cos(a)*len, y2=cy+Math.sin(a)*len;
+    const px=Math.cos(a+Math.PI/2)*w/2, py=Math.sin(a+Math.PI/2)*w/2;
+    rays += `<polygon points="${x1-px},${y1-py} ${x1+px},${y1+py} ${x2},${y2}" fill="${c}"/>`;
+  });
+  return frame(`${rays}<circle cx="${cx}" cy="${cy}" r="${r}" fill="${COL(s)}"/>
+    <text x="${cx}" y="${cy+5}" text-anchor="middle" font-size="16" font-weight="800" fill="#fff">${pct(s)}</text>`, s);
+}
+
+// ---- B. Verdict dial: a gauge needle on a green→red arc ----
+function dial(s) {
+  const cx=S/2, cy=S-38, R=52;
+  const arc = (a0,a1,c) => {
+    const p=(a)=>[cx+R*Math.cos(a), cy+R*Math.sin(a)];
+    const [x0,y0]=p(a0), [x1,y1]=p(a1);
+    return `<path d="M ${x0} ${y0} A ${R} ${R} 0 0 1 ${x1} ${y1}" stroke="${c}" stroke-width="14" fill="none" stroke-linecap="butt"/>`;
+  };
+  const A=Math.PI, seg=(f0,f1,c)=>arc(A+A*f0, A+A*f1, c);
+  const na = A + A*s.share;
+  return frame(`
+    ${seg(0,.4,'var(--blue)')}${seg(.4,.6,'var(--orange)')}${seg(.6,.8,'var(--green)')}${seg(.8,1,'var(--bright)')}
+    <line x1="${cx}" y1="${cy}" x2="${cx+ (R-22)*Math.cos(na)}" y2="${cy+(R-22)*Math.sin(na)}" stroke="var(--ink)" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="${cx}" cy="${cy}" r="5" fill="var(--ink)"/>
+    <text x="${cx}" y="${cy+26}" text-anchor="middle" font-size="20" font-weight="800" fill="${COL(s)}">${pct(s)}</text>`, s);
+}
+
+// ---- C. Huddle: five bot dots pulled together by agreement ----
+function huddle(s) {
+  const cx=S/2, cy=S/2-4;
+  const stances=[...Array(s.agree).fill('agree'),...Array(s.nuance).fill('nuance'),...Array(s.oppose).fill('oppose'),...Array(s.silent).fill('silent')];
+  const c={agree:'var(--green)',nuance:'var(--orange)',oppose:'var(--red)',silent:'#b8c0c4'};
+  // Agreeing dots huddle: overlapping ring at tiny radius (tighter with more
+  // agreement). Dissenters take distinct compass slots well clear of the pack.
+  let dots=''; let ai=0, di=0;
+  const dslots=[-.8, 2.4, .8, 4.0]; // radians: spread the outliers around
+  stances.forEach((st)=>{
+    let x, y;
+    if (st==='agree') { const a=-Math.PI/2+ai*2*Math.PI/Math.max(1,s.agree); const d=9*(1-s.share)+ (s.agree>1?7:0);
+      x=cx+Math.cos(a)*d; y=cy+Math.sin(a)*d; ai++; }
+    else { const a=dslots[di%dslots.length]; const d=st==='nuance'?34:48;
+      x=cx+Math.cos(a)*d; y=cy+Math.sin(a)*d; di++; }
+    dots+=`<circle cx="${x}" cy="${y}" r="11" fill="${c[st]}" stroke="#fff" stroke-width="2"/>`;
+  });
+  return frame(`${dots}<text x="${cx}" y="${S-14}" text-anchor="middle" font-size="15" font-weight="800" fill="${COL(s)}">${pct(s)}</text>`, s);
+}
+
+// ---- D. Banner: one split bar, agree mass left, dissent right ----
+function banner(s) {
+  const x0=16, w=S-32, y=S/2-16, h=32, n=s.total;
+  const wA=w*s.agree/n, wN=w*s.nuance/n, wO=w*s.oppose/n, wS=w*s.silent/n;
+  return frame(`
+    <rect x="${x0}" y="${y}" width="${Math.max(wA,1)}" height="${h}" fill="${COL(s)}"/>
+    <rect x="${x0+wA}" y="${y}" width="${wN}" height="${h}" fill="var(--orange)"/>
+    <rect x="${x0+wA+wN}" y="${y}" width="${wO}" height="${h}" fill="var(--red)"/>
+    <rect x="${x0+wA+wN+wO}" y="${y}" width="${wS}" height="${h}" fill="#cdd4d8"/>
+    <rect x="${x0}" y="${y}" width="${w}" height="${h}" fill="none" stroke="#b7ad97" rx="3"/>
+    <text x="${S/2}" y="${y-12}" text-anchor="middle" font-size="20" font-weight="800" fill="${COL(s)}">${pct(s)}</text>
+    <text x="${S/2}" y="${y+h+22}" text-anchor="middle" font-size="10" fill="#5a6b73">${s.agree} of ${s.total} aligned</text>`, s);
+}
+
+// ---- E. Weather: consensus as sky (vector art — no emoji-font dependence) ----
+function weather(s) {
+  const cx=S/2, cy=S/2-10;
+  const sun = (r, c) => { let rays=''; for(let i=0;i<8;i++){const a=i*Math.PI/4;
+      rays+=`<line x1="${cx+Math.cos(a)*(r+5)}" y1="${cy+Math.sin(a)*(r+5)}" x2="${cx+Math.cos(a)*(r+13)}" y2="${cy+Math.sin(a)*(r+13)}" stroke="${c}" stroke-width="4" stroke-linecap="round"/>`;}
+    return `${rays}<circle cx="${cx}" cy="${cy}" r="${r}" fill="${c}"/>`; };
+  const cloud = (dx, dy, w, c) => `<g transform="translate(${cx+dx-w/2} ${cy+dy})"><rect x="0" y="6" width="${w}" height="14" rx="7" fill="${c}"/>
+    <circle cx="${w*.32}" cy="4" r="10" fill="${c}"/><circle cx="${w*.62}" cy="1" r="12" fill="${c}"/></g>`;
+  const bolt = `<polygon points="${cx-4},${cy+22} ${cx+7},${cy+22} ${cx-1},${cy+36} ${cx+9},${cy+36} ${cx-7},${cy+58} ${cx-1},${cy+42} ${cx-9},${cy+42}" fill="var(--orange)"/>`;
+  let art='';
+  const st = WORD(s);
+  if (st==='LOW OVERLAP') art = `${cloud(-14,-16,58,'#c9d1d5')}${cloud(12,2,64,'#b4bec3')}${cloud(-6,18,58,'#c9d1d5')}`;
+  else if (s.share>.8) art = sun(20,'var(--bright)');
+  else if (s.share>.6) art = `${sun(17,'var(--green)')}${cloud(16,8,52,'#cdd4d8')}`;
+  else if (s.share>=.4) art = `${sun(14,'var(--orange)')}${cloud(8,2,62,'#aeb8bd')}`;
+  else art = `${cloud(0,-14,66,'#7e8a90')}${bolt}`;
+  return frame(`${art}<text x="${cx}" y="${S-14}" text-anchor="middle" font-size="15" font-weight="800" fill="${COL(s)}">${pct(s)}</text>`, s);
+}
+
+// ---- F. Seal: wax-seal circle, rim notched per bot, filled if aligned ----
+function seal(s) {
+  const cx=S/2, cy=S/2-4, R=44;
+  let ticks='';
+  const stances=[...Array(s.agree).fill('agree'),...Array(s.nuance).fill('nuance'),...Array(s.oppose).fill('oppose'),...Array(s.silent).fill('silent')];
+  const c={agree:'#fff',nuance:'var(--orange)',oppose:'var(--red)',silent:'#b8c0c4'};
+  stances.forEach((st,i)=>{
+    const a=-Math.PI/2+i*2*Math.PI/s.total;
+    ticks+=`<circle cx="${cx+Math.cos(a)*(R-9)}" cy="${cy+Math.sin(a)*(R-9)}" r="5.5" fill="${c[st]}" stroke="${st==='agree'?'none':'#fff'}" stroke-width="1.5"/>`;
+  });
+  return frame(`<circle cx="${cx}" cy="${cy}" r="${R}" fill="${COL(s)}"/>
+    <circle cx="${cx}" cy="${cy}" r="${R-3}" fill="none" stroke="#ffffff55" stroke-width="1.5"/>
+    ${ticks}<text x="${cx}" y="${cy+6}" text-anchor="middle" font-size="17" font-weight="800" fill="#fff">${pct(s)}</text>`, s);
+}
+
+// Shared geometry for the perimeter-label family (Bill's idea): five bots at
+// fixed compass posts, consensus center in the middle. Alignment closes the
+// distance; deviation IS the visible gap between a bot's post and the mass.
+const ANG = (i) => -Math.PI/2 + i*2*Math.PI/5;
+const post = (cx, cy, R, i) => [cx+Math.cos(ANG(i))*R, cy+Math.sin(ANG(i))*R];
+function perimeterLabels(cx, cy, R, per) {
+  return BOTS.map((b,i)=>{
+    const [x,y]=post(cx,cy,R+9,i);
+    const anch = Math.abs(Math.cos(ANG(i)))<.3 ? 'middle' : (Math.cos(ANG(i))>0?'start':'end');
+    return `<text x="${x}" y="${y+3}" text-anchor="${anch}" font-size="7" font-weight="700" fill="${SCOL[per[i][1]]}">${b}</text>`;
+  }).join('');
+}
+
+// ---- G. Web: solid polygon reaching toward each bot's post ----
+function web(s) {
+  const cx=S/2, cy=S/2+2, R=42, per=PERBOT[s.key];
+  const spokes = BOTS.map((b,i)=>{const [x,y]=post(cx,cy,R,i);
+    return `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="#e3ddcd" stroke-width="1"/>`;}).join('');
+  const pts = per.map(([a],i)=>post(cx,cy,6+(R-6)*a,i).join(',')).join(' ');
+  const verts = per.map(([a,st],i)=>{const [x,y]=post(cx,cy,6+(R-6)*a,i);
+    return `<circle cx="${x}" cy="${y}" r="4" fill="${SCOL[st]}" stroke="#fff" stroke-width="1.2"/>`;}).join('');
+  return frame(`${spokes}
+    <circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="#d8d1bf" stroke-width="1" stroke-dasharray="2 3"/>
+    <polygon points="${pts}" fill="${COL(s)}" fill-opacity=".8" stroke="${COL(s)}" stroke-width="1.5"/>
+    ${verts}${perimeterLabels(cx,cy,R,per)}
+    <text x="${cx}" y="${cy+4}" text-anchor="middle" font-size="13" font-weight="800" fill="#fff" stroke="#00000022" stroke-width=".5">${pct(s)}</text>`, s);
+}
+
+// ---- H. Wedge fan: each bot owns a 72° slice, filled center→outward ----
+function fan(s) {
+  const cx=S/2, cy=S/2+2, R=42, per=PERBOT[s.key];
+  const wedges = per.map(([a,st],i)=>{
+    const r=6+(R-6)*a, a0=ANG(i)-Math.PI/5+.03, a1=ANG(i)+Math.PI/5-.03;
+    const [x0,y0]=[cx+Math.cos(a0)*r, cy+Math.sin(a0)*r], [x1,y1]=[cx+Math.cos(a1)*r, cy+Math.sin(a1)*r];
+    return `<path d="M ${cx} ${cy} L ${x0} ${y0} A ${r} ${r} 0 0 1 ${x1} ${y1} Z" fill="${SCOL[st]}"/>`;
+  }).join('');
+  return frame(`<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="#d8d1bf" stroke-width="1" stroke-dasharray="2 3"/>
+    ${wedges}<circle cx="${cx}" cy="${cy}" r="13" fill="#fdfcf8" stroke="#cfc7b4" stroke-width="1"/>
+    ${perimeterLabels(cx,cy,R,per)}
+    <text x="${cx}" y="${cy+3.5}" text-anchor="middle" font-size="10" font-weight="800" fill="${COL(s)}">${pct(s)}</text>`, s);
+}
+
+// ---- I. Tether: consensus disc + bars reaching in from each post; the GAP is the deviation ----
+function tether(s) {
+  const cx=S/2, cy=S/2+2, R=42, per=PERBOT[s.key], core=10+16*s.share;
+  const bars = per.map(([a,st],i)=>{
+    const reach = core + (R-4-core)*(1-a);   // aligned bot's bar touches the core
+    const [x0,y0]=post(cx,cy,R-2,i), [x1,y1]=post(cx,cy,reach,i);
+    return `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="${SCOL[st]}" stroke-width="6" stroke-linecap="round"/>`;
+  }).join('');
+  return frame(`${bars}<circle cx="${cx}" cy="${cy}" r="${core}" fill="${COL(s)}"/>
+    ${perimeterLabels(cx,cy,R,per)}
+    <text x="${cx}" y="${cy+4}" text-anchor="middle" font-size="11.5" font-weight="800" fill="#fff">${pct(s)}</text>`, s);
+}
+
+// ================= ROUND 2: ONE MESSAGE =================
+// Goal restated (Bill): a SINGLE image whose only job is the degree of
+// consensus vs contested vs chaotic. No roster, no precision — the picture's
+// own orderliness IS the measurement. Order looks calm, chaos looks scrambled.
+const rnd = (seed) => { let x = seed * 2654435761 % 4294967296; return () => (x = (x * 1664525 + 1013904223) % 4294967296) / 4294967296; };
+// Turn a scenario into camp fractions for the entropy family.
+const camps = (s) => ({ up: s.agree/s.total, down: s.oppose/s.total, side: s.nuance/s.total, off: s.silent/s.total });
+
+// ---- J. Compass field: a grid of needles. Aligned = calm; split = two camps; chaos = scrambled ----
+function needles(s) {
+  const r = rnd(7), c = camps(s), items = [];
+  const jitter = (1 - s.share) * .5;
+  for (let gy = 0; gy < 4; gy++) for (let gx = 0; gx < 4; gx++) {
+    const x = 28 + gx*31, y = 26 + gy*29, t = (gy*4+gx)/16;
+    let a, col;
+    if (t < c.up) { a = -Math.PI/2 + (r()-.5)*jitter; col = 'var(--green)'; }
+    else if (t < c.up + c.side) { a = -Math.PI/2 + (r() > .5 ? 1 : -1) * (.9 + r()*.4); col = 'var(--orange)'; }
+    else if (t < c.up + c.side + c.down) { a = Math.PI/2 + (r()-.5)*.4; col = 'var(--red)'; }
+    else { a = r()*2*Math.PI; col = '#b8c0c4'; }
+    // Tail at the grid point, head thrown OUT along the needle's direction --
+    // an up-camp and a down-camp needle must look like opposites, not twins.
+    const L = 19, hx = x + Math.cos(a)*L, hy = y + Math.sin(a)*L;
+    items.push(`<line x1="${x}" y1="${y}" x2="${hx}" y2="${hy}" stroke="${col}" stroke-width="3.5" stroke-linecap="round"/>
+      <circle cx="${hx}" cy="${hy}" r="4" fill="${col}"/>`);
+  }
+  return items.length ? frame(items.join(''), s) : frame('', s);
+}
+
+// ---- K. Focus: beams from the base. One focal point = consensus; two = contested; none = chaos ----
+function focus(s) {
+  const r = rnd(3), c = camps(s), n = 9, lines = [];
+  const f1 = [S/2, 34], f2 = [S/2 + 46, 66]; // main and rival focal points
+  for (let i = 0; i < n; i++) {
+    const x0 = 18 + i*(S-36)/(n-1), t = i/n;
+    let tx, ty, col;
+    if (t < c.up) { tx = f1[0] + (r()-.5)*6*(1-s.share)*10; ty = f1[1]; col = COL(s); }
+    else if (t < c.up + c.side) { tx = f1[0] + 26; ty = f1[1] + 16; col = 'var(--orange)'; }
+    else if (t < c.up + c.side + c.down) { tx = f2[0]; ty = f2[1]; col = 'var(--red)'; }
+    else { tx = 20 + r()*(S-40); ty = 26 + r()*40; col = '#b8c0c4'; }
+    lines.push(`<line x1="${x0}" y1="${S-16}" x2="${tx}" y2="${ty}" stroke="${col}" stroke-width="2.5" stroke-linecap="round" opacity=".85"/>`);
+  }
+  return frame(`${lines.join('')}<circle cx="${f1[0]}" cy="${f1[1]}" r="${5 + 6*s.share}" fill="${COL(s)}"/>`, s);
+}
+
+// ---- L. Shatter: one disc, whole → cracked → blown apart ----
+function shatter(s) {
+  const cx=S/2, cy=S/2, R=42, n=5, bits=[];
+  const per = PERBOT[s.key];
+  per.forEach(([a, st], i) => {
+    const a0 = ANG(i) - Math.PI/n, a1 = ANG(i) + Math.PI/n;
+    // Ease so near-full alignment leaves the disc visually WHOLE: no drift,
+    // no twist, no crack until a bot is meaningfully off the consensus.
+    const off = Math.max(0, .92 - a) / .92;
+    const drift = off * 30, rot = off * 26 * (i%2 ? 1 : -1);
+    const dx = Math.cos(ANG(i))*drift, dy = Math.sin(ANG(i))*drift;
+    const [x0,y0]=[cx+Math.cos(a0)*R, cy+Math.sin(a0)*R], [x1,y1]=[cx+Math.cos(a1)*R, cy+Math.sin(a1)*R];
+    bits.push(`<path transform="translate(${dx} ${dy}) rotate(${rot} ${cx} ${cy})"
+      d="M ${cx} ${cy} L ${x0} ${y0} A ${R} ${R} 0 0 1 ${x1} ${y1} Z"
+      fill="${st==='agree' ? COL(s) : SCOL[st]}"${drift > 1.5 ? ' stroke="#fdfcf8" stroke-width="1.2"' : ''}/>`);
+  });
+  return frame(`${bits.join('')}<circle cx="${cx}" cy="${cy}" r="12" fill="#fdfcf8" opacity=".92"/>
+    <text x="${cx}" y="${cy+3.5}" text-anchor="middle" font-size="9.5" font-weight="800" fill="${COL(s)}">${pct(s)}</text>`, s);
+}
+
+// ---- M. Tangle: five threads. In phase = one thick calm line; chaos = a knot ----
+function tangle(s) {
+  const per = PERBOT[s.key], paths=[];
+  const r = rnd(11);
+  per.forEach(([a, st], i) => {
+    const amp = 4 + (1-a)*26, ph = (1-a) * (i*1.7), fq = 1 + (1-a)*1.6;
+    let d = '';
+    for (let x = 14; x <= S-14; x += 4) {
+      const y = S/2 + Math.sin((x/(S-28))*Math.PI*2*fq + ph) * amp * Math.sin((x-14)/(S-28)*Math.PI);
+      d += (d ? ' L ' : 'M ') + x + ' ' + y.toFixed(1);
+    }
+    paths.push(`<path d="${d}" fill="none" stroke="${st==='agree' ? COL(s) : SCOL[st]}" stroke-width="3" stroke-linecap="round" opacity=".85"/>`);
+  });
+  return frame(paths.join(''), s);
+}
+
+// ---- N. Badge (Bill's two-component spec) ----
+// Outer: segmented ring, one arc per bot, colored by that bot's status, name at its post.
+// Inner: solid disc — RADIUS = agreement, COLOR = confidence band
+// (green 70-100, orange 50-70, yellow <50) — wrapped in dozens of stringy
+// dust lines whose density = dissonance.
+const YEL = '#e2c23a';
+const CCOL = (conf) => conf >= .7 ? 'var(--green)' : conf >= .5 ? 'var(--orange)' : YEL;
+function badgeSVG(agree, conf, diss, statuses, seed) {
+  const cx = S/2, cy = S/2 + 2, R = 48, r = rnd(seed || 5);
+  const n = statuses.length;
+  const arcs = statuses.map((st, i) => {
+    const a0 = -Math.PI/2 + i*2*Math.PI/n + .14, a1 = -Math.PI/2 + (i+1)*2*Math.PI/n - .14;
+    const [x0,y0] = [cx+Math.cos(a0)*R, cy+Math.sin(a0)*R], [x1,y1] = [cx+Math.cos(a1)*R, cy+Math.sin(a1)*R];
+    return `<path d="M ${x0} ${y0} A ${R} ${R} 0 0 1 ${x1} ${y1}" fill="none" stroke="${SCOL[st]}" stroke-width="4.5" stroke-linecap="round"/>`;
+  }).join('');
+  const core = 10 + 28 * agree;
+  const redFrac = statuses.filter(st => st === 'oppose').length / n;
+  let dust = '';
+  const strands = Math.round(diss * 36);
+  for (let i = 0; i < strands; i++) {
+    const a = r() * 2 * Math.PI, jit = (r() - .5) * .9;
+    const r0 = core + 1.5, len = Math.min(7 + r() * 15, R - 6 - core);
+    if (len < 4) continue;
+    const [x0,y0] = [cx+Math.cos(a)*r0, cy+Math.sin(a)*r0];
+    const [xm,ym] = [cx+Math.cos(a+jit*.5)*(r0+len*.6), cy+Math.sin(a+jit*.5)*(r0+len*.6)];
+    const [x1,y1] = [cx+Math.cos(a+jit)*(r0+len), cy+Math.sin(a+jit)*(r0+len)];
+    const col = r() < redFrac ? 'var(--red)' : 'var(--orange)';
+    dust += `<path d="M ${x0.toFixed(1)} ${y0.toFixed(1)} Q ${xm.toFixed(1)} ${ym.toFixed(1)} ${x1.toFixed(1)} ${y1.toFixed(1)}" fill="none" stroke="${col}" stroke-width="${(1 + r()*.9).toFixed(1)}" opacity="${(.45 + r()*.45).toFixed(2)}"/>`;
+  }
+  const cc = CCOL(conf), txt = cc === YEL ? '#5a4a12' : '#fff';
+  const labels = perimeterLabels(cx, cy, R, statuses.map(st => [1, st]));
+  return `${arcs}${dust}<circle cx="${cx}" cy="${cy}" r="${core.toFixed(1)}" fill="${cc}"/>
+    <text x="${cx}" y="${cy+4}" text-anchor="middle" font-size="${core > 24 ? 14 : 10}" font-weight="800" fill="${txt}">${Math.round(agree*100)}%</text>${labels}`;
+}
+function badge(s) {
+  const statuses = PERBOT[s.key].map(([, st]) => st);
+  return frame(badgeSVG(s.share, s.share, 1 - s.share, statuses, 5), s);
+}
+
+const CANDIDATES = [
+  ['A — Starburst (current)', 'Core = consensus mass, tapered rays = dissent. Richest, but rays need a beat to parse.', starburst],
+  ['B — Verdict dial', 'A gauge. Universally pre-learned: needle right = good. Zero training required.', dial],
+  ['C — Huddle', 'The five bots themselves, pulled together by agreement. Tight pack vs scatter — the metaphor IS the measurement.', huddle],
+  ['D — Banner', 'One bar, five shares. Most honest about the split; least stamp-like.', banner],
+  ['E — Weather', 'Consensus forecast. Instant and memorable, but coarse — the % does the precision.', weather],
+  ['F — Seal', 'A wax seal: color carries the verdict, rim dots show each soldier\'s stance. Compact and iconic.', seal],
+  ['G — Web (Bill\'s perimeter idea)', 'Bots at fixed posts, solid polygon reaching toward each. Total agreement = the web fills to every name; a dissenter\'s corner collapses inward, leaving space by its label.', web],
+  ['H — Wedge fan (Bill\'s idea, solid-area version)', 'Each bot owns a slice, filled center→outward by alignment. Full agreement = one solid disc touching every name; deviation = the bare ring gap under a label.', fan],
+  ['I — Tether (Bill\'s idea, gap-as-distance version)', 'Consensus disc in the middle; each bot reaches in from its name. An aligned bot touches the disc; the visible gap IS its deviation.', tether],
+  ['J — Compass field', 'Sixteen needles. Consensus: all point one way — the image is CALM. Contested: two camps point at each other. Chaos: scrambled. Disorder in the picture = disorder in the answers.', needles],
+  ['K — Focus', 'Beams from the base. Consensus: every beam meets at ONE point. Contested: a rival focal point splits them. Chaos: beams land anywhere and the focus dissolves.', focus],
+  ['L — Shatter', 'One disc. Agreement holds it whole; each degree of dissent flings and twists a shard away. Whole = settled, cracked = contested, blown apart = chaos.', shatter],
+  ['M — Tangle', 'Five threads through the stamp. In agreement they lie on top of each other — one thick calm line. Disagreement raises amplitude and phase until it is a knot.', tangle],
+  ['N — Badge (Bill\'s two-component spec)', 'Outer segmented ring: each bot\'s name and status color at its post. Center disc: size = agreement, color = confidence (green 70-100, orange 50-70, yellow <50), with stringy dust lines for dissonance.', badge],
+];
+
+const g = document.getElementById('gallery');
+for (const [name, note, fn] of CANDIDATES) {
+  const h = document.createElement('h2'); h.textContent = name; g.appendChild(h);
+  const p = document.createElement('p'); p.className='note'; p.textContent = note; g.appendChild(p);
+  const t = document.createElement('table');
+  t.innerHTML = '<tr>' + SCN.map(s=>`<th>${s.name}</th>`).join('') + '</tr>' +
+    '<tr>' + SCN.map(s=>`<td><div class="stampbox">${fn(s)}</div></td>`).join('') + '</tr>';
+  g.appendChild(t);
+}
+
+// ================= BADGE LAB: drag the sliders, click a bot to cycle its status =================
+{
+  const h = document.createElement('h2'); h.textContent = 'Badge lab (candidate N, parametric)'; g.appendChild(h);
+  const p = document.createElement('p'); p.className = 'note';
+  p.textContent = 'Agreement drives disc size, confidence drives disc color, dissonance drives dust density. Click a bot chip to cycle agree → nuance → oppose → silent.';
+  g.appendChild(p);
+  const lab = document.createElement('div');
+  lab.innerHTML = `
+    <div style="display:flex; gap:28px; align-items:flex-start;">
+      <div class="stampbox" id="lab-badge" style="padding:16px;"></div>
+      <div style="font-size:13px;">
+        <label>Agreement <b id="lv-a">72</b>%<br><input type="range" id="lab-a" min="0" max="100" value="72" style="width:220px"></label><br><br>
+        <label>Confidence <b id="lv-c">80</b>%<br><input type="range" id="lab-c" min="0" max="100" value="80" style="width:220px"></label><br><br>
+        <label>Dissonance <b id="lv-d">28</b>%<br><input type="range" id="lab-d" min="0" max="100" value="28" style="width:220px"></label><br><br>
+        <div id="lab-bots"></div>
+      </div>
+    </div>`;
+  g.appendChild(lab);
+  const CYCLE = ['agree', 'nuance', 'oppose', 'silent'];
+  const labStatus = ['agree', 'agree', 'agree', 'nuance', 'agree'];
+  const $ = (id) => document.getElementById(id);
+  function drawLab() {
+    const a = $('lab-a').value/100, c = $('lab-c').value/100, d = $('lab-d').value/100;
+    $('lv-a').textContent = $('lab-a').value; $('lv-c').textContent = $('lab-c').value; $('lv-d').textContent = $('lab-d').value;
+    const s = { share: a, silent: labStatus.filter(x=>x==='silent').length };
+    const svg = frame(badgeSVG(a, c, d, labStatus, 5), s)
+      .replace(`width="${S}" height="${S+22}"`, `width="${S*2}" height="${(S+22)*2}"`);
+    $('lab-badge').innerHTML = svg;
+    $('lab-bots').innerHTML = BOTS.map((b, i) =>
+      `<button data-i="${i}" style="margin:0 6px 6px 0; padding:4px 10px; border-radius:12px; border:1px solid #ccc; cursor:pointer; font-weight:600; color:#fff; background:${SCOL[labStatus[i]].startsWith('var') ? getComputedStyle(document.documentElement).getPropertyValue(SCOL[labStatus[i]].slice(4,-1)) : SCOL[labStatus[i]]}">${b}</button>`).join('');
+    for (const btn of $('lab-bots').querySelectorAll('button'))
+      btn.onclick = () => { const i = +btn.dataset.i; labStatus[i] = CYCLE[(CYCLE.indexOf(labStatus[i])+1) % CYCLE.length]; drawLab(); };
+  }
+  for (const id of ['lab-a','lab-c','lab-d']) $(id).oninput = drawLab;
+  drawLab();
+}
+</script>
+</body>
+</html>

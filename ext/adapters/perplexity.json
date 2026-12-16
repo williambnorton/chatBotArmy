@@ -1,0 +1,29 @@
+{
+  "id": "perplexity",
+  "label": "Perplexity",
+  "home": "https://www.perplexity.ai/",
+  "match": [
+    "https://www.perplexity.ai/*",
+    "https://perplexity.ai/*"
+  ],
+  "verified": true,
+  "input": {
+    "selector": "#ask-input, div[contenteditable='true']",
+    "kind": "contenteditable"
+  },
+  "submit": {
+    "selector": "button[aria-label='Submit'], button[data-testid='submit-button']"
+  },
+  "streaming": {
+    "selector": "button[aria-label^='Stop response']"
+  },
+  "trustedClickRequired": true,
+  "response": {
+    "selector": "[id^='markdown-content'], .prose",
+    "pick": "last"
+  },
+  "settleMs": 2000,
+  "timeoutMs": 150000,
+  "notes": "All four live-verified 2026-08. Stop label is 'Stop response (Esc)'. Answers often render as tables inside .prose. 2026-08-31: field run hit SUBMIT_IGNORED \u2014 synthetic click and Enter both dropped; trustedClickRequired marks it for the manual-assist rescue (tab fronted, hand-click captured). Adapter currently out of the roster (index.json).",
+  "optional": true
+}

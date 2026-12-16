@@ -1,0 +1,27 @@
+{
+  "id": "mistral",
+  "label": "Mistral",
+  "home": "https://chat.mistral.ai/chat",
+  "match": [
+    "https://chat.mistral.ai/*"
+  ],
+  "verified": false,
+  "input": {
+    "selector": "textarea, div[contenteditable='true']",
+    "kind": "auto"
+  },
+  "submit": {
+    "selector": "button[type='submit'], button[aria-label*='Send']"
+  },
+  "streaming": {
+    "selector": "button[aria-label*='Stop'], button[aria-label*='stop']"
+  },
+  "response": {
+    "selector": "[class*='markdown'], .prose, [class*='message-content'], [class*='response']",
+    "pick": "last"
+  },
+  "settleMs": 2000,
+  "timeoutMs": 150000,
+  "notes": "NOT live-verified. Availability detection works via the generic composer probe; run selectors need the README repair loop.",
+  "optional": true
+}

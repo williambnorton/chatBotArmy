@@ -1,0 +1,28 @@
+{
+  "id": "mock-charlie",
+  "label": "Mock charlie",
+  "home": "http://127.0.0.1:8899/mock.html?bot=charlie&hostile=1&think=65000",
+  "match": [
+    "http://127.0.0.1:*/mock.html?bot=charlie*",
+    "http://localhost:*/mock.html?bot=charlie*"
+  ],
+  "verified": true,
+  "mock": true,
+  "input": {
+    "selector": "#composer",
+    "kind": "auto"
+  },
+  "submit": {
+    "selector": "#send"
+  },
+  "streaming": {
+    "selector": "#stop"
+  },
+  "response": {
+    "selector": ".assistant-msg",
+    "pick": "last"
+  },
+  "settleMs": 400,
+  "timeoutMs": 30000,
+  "maxPromptChars": 10000
+}

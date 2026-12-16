@@ -1,0 +1,29 @@
+{
+  "id": "chatgpt",
+  "label": "ChatGPT",
+  "home": "https://chatgpt.com/",
+  "match": [
+    "https://chatgpt.com/*",
+    "https://chat.openai.com/*"
+  ],
+  "verified": true,
+  "input": {
+    "selector": "#prompt-textarea, div.ProseMirror[contenteditable='true']",
+    "kind": "contenteditable"
+  },
+  "submit": {
+    "selector": "[data-testid='send-button'], button[aria-label*='Send']"
+  },
+  "streaming": {
+    "selector": "[data-testid='stop-button'], button[aria-label*='Stop']"
+  },
+  "response": {
+    "selector": "[data-content-search-unit-key$=':assistant'], [data-message-author-role='assistant']",
+    "pick": "last"
+  },
+  "settleMs": 1800,
+  "timeoutMs": 150000,
+  "notes": "Response and input re-verified 2026-11-16 by DOM probe of a real conversation: ChatGPT dropped data-message-author-role and the #prompt-textarea id. The assistant reply is now the div whose data-content-search-unit-key ends in ':assistant' (one per reply, whole answer); the composer is div.ProseMirror[contenteditable] (aria-label 'Ask ChatGPT'). The old selectors stay as second choices. That rot was the 'replied, capture failed' field failure. Submit worked in the same run; the send button renders only once text is typed. tempHome live-verified 2026-11-16: the temporary chat has the same composer and reply markup, answers with live data, and ignores account memory (a normal new chat answered a plain question in the army refiner's JSON format).",
+  "maxPromptChars": 50000,
+  "tempHome": "https://chatgpt.com/?temporary-chat=true"
+}

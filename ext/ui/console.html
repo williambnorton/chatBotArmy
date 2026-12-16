@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChatBot Army</title>
+<style>
+  :root {
+    --field:   #16232b;
+    --field-2: #1e3039;
+    --rule:    #2f4550;
+    --ink:     #0b1116;
+    --paper:   #f2efe6;
+    --signal:  #e8a33d;
+    --resolved:#b8d8ce;
+    --contest: #a98cd4;
+    --lamp-green: #5fb87a;
+    --lamp-yellow: #e3d34b;
+    --lamp-red: #d95f5a;
+    --lamp-orange: #e8a33d;
+    --dim:     #7e97a3;
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--field); color: var(--paper);
+    font: 14px/1.55 var(--sans);
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+
+  header { border-bottom: 1px solid var(--rule); padding-bottom: 1rem; margin-bottom: 1.5rem; }
+  h1 {
+    font: 600 1.05rem/1 var(--mono); letter-spacing: .18em;
+    text-transform: uppercase; margin: 0 0 .35rem;
+  }
+  #ver { color: var(--signal); font-size: .72rem; letter-spacing: .12em; vertical-align: super; }
+  .tagline { color: var(--dim); font-size: .8rem; margin: 0; }
+
+  fieldset { border: 1px solid var(--rule); padding: 1rem; margin: 0 0 1.25rem; }
+  legend {
+    font: 600 .68rem/1 var(--mono); letter-spacing: .16em;
+    text-transform: uppercase; color: var(--signal); padding: 0 .5rem;
+  }
+  textarea {
+    width: 100%; min-height: 5.5rem; background: var(--field-2); color: var(--paper);
+    border: 1px solid var(--rule); padding: .7rem; font: 14px/1.5 var(--sans); resize: vertical;
+  }
+  textarea:focus, button:focus-visible, label:focus-within {
+    outline: 2px solid var(--signal); outline-offset: 2px;
+  }
+  .roster { display: flex; flex-wrap: wrap; gap: .5rem; margin: .75rem 0; }
+  .roster label {
+    display: flex; align-items: center; gap: .4rem; cursor: pointer;
+    border: 1px solid var(--rule); padding: .3rem .65rem;
+    font: .78rem/1 var(--mono); text-transform: uppercase; letter-spacing: .08em;
+  }
+  .roster label:has(:checked) { border-color: var(--signal); color: var(--signal); }
+  .bot-chip { cursor: pointer; }
+  .bot-chip.st-no-tab { opacity: .45; }
+  .bot-chip.st-login { border-color: var(--lamp-orange); }
+  .bot-chip .lamp { width: .55rem; height: .55rem; margin-right: .1rem; }
+  .lamp-off { background: var(--rule); }
+  .roster .unverified::after {
+    content: "?"; color: var(--contest); font-weight: 700; margin-left: .1rem;
+  }
+  button {
+    background: var(--signal); color: var(--ink); border: 0; padding: .6rem 1.4rem;
+    font: 600 .78rem/1 var(--mono); letter-spacing: .12em; text-transform: uppercase;
+    cursor: pointer;
+  }
+  button:disabled { background: var(--rule); color: var(--dim); cursor: not-allowed; }
+  button.secondary { background: transparent; color: var(--dim); border: 1px solid var(--rule);
+    padding: .35rem .8rem; font-size: .68rem; }
+  button.secondary:hover { color: var(--signal); border-color: var(--signal); }
+  /* A pressed toggle (aria-pressed) reads as ON: signal-colored, filled faintly. */
+  button.secondary[aria-pressed="true"] { color: var(--signal); border-color: var(--signal);
+    background: color-mix(in srgb, var(--signal) 15%, transparent); }
+  .utilrow { display: flex; justify-content: flex-end; gap: .5rem; margin: -0.4rem 0 .6rem; }
+  /* Attachment dropzone: files fan out to every bot with the question. */
+  #dropzone { border: 1px dashed var(--rule); padding: .45rem .7rem; margin: .1rem 0 .5rem;
+    font: .72rem/1.7 var(--mono); color: var(--dim); }
+  #dropzone.hot { border-color: var(--signal); color: var(--signal); }
+  #dropzone button { margin-left: .4rem; }
+  .attchip { display: inline-flex; align-items: center; gap: .35rem; border: 1px solid var(--rule);
+    border-radius: 3px; padding: .1rem .45rem; margin: .2rem .3rem 0 0; color: var(--paper); }
+  .attchip button { background: transparent; border: 0; color: var(--dim); cursor: pointer; padding: 0 .1rem; font-size: .8rem; }
+  .attchip button:hover { color: var(--lamp-red); }
+  #camwrap { position: fixed; inset: 0; background: rgba(0,0,0,.7); display: flex;
+    align-items: center; justify-content: center; z-index: 50; }
+  #cambox { background: var(--field-2); border: 1px solid var(--rule); padding: 1rem; }
+  #cambox video { max-width: 60vw; max-height: 60vh; display: block; }
+  .firerow { text-align: center; margin-top: 1rem; display: flex; justify-content: center; align-items: stretch; gap: .8rem; flex-wrap: wrap; }
+  #clarify { letter-spacing: .14em; padding: .95rem 1.6rem; }
+  #go { font-size: 1rem; letter-spacing: .2em; padding: .95rem 3.5rem; }
+  /* While the army is working, a light chases around the button border so
+     the user always sees a heartbeat, even when the status line sits still. */
+  @property --chase { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+  .chasing { position: relative; z-index: 0; }
+  .chasing::before {
+    content: ''; position: absolute; inset: -3px; z-index: -1;
+    background: conic-gradient(from var(--chase),
+      var(--signal) 0deg 25deg, rgba(0,0,0,0) 60deg 360deg);
+    animation: chase 1.1s linear infinite;
+  }
+  @keyframes chase { to { --chase: 360deg; } }
+  .statrow { cursor: pointer; }
+  .statrow:hover td { background: var(--field-2); }
+  /* Bot names as tab-switchers: dotted underline says "clickable, not a web link". */
+  .botlink { color: var(--resolved); font-weight: 700; text-decoration: underline dotted;
+    text-underline-offset: 2px; }
+  .botlink:hover { color: var(--signal); }
+  /* Consensus bar: one block per bot, colored by its measured verdict. */
+  .consensus { display: flex; gap: 3px; margin: .7rem 0 .15rem; }
+  .consensus .seg { flex: 1 1 0; min-width: 2rem; height: 1.7rem; display: flex; align-items: center;
+    justify-content: center; border-radius: 3px; cursor: pointer; border: 1px solid transparent; }
+  .consensus .seg .logo, .consensus .seg .chip { margin-right: 0; }
+  .consensus .seg:hover { filter: brightness(1.25); }
+  .seg-agree     { background: color-mix(in srgb, var(--lamp-green) 35%, var(--field)); border-color: var(--lamp-green); }
+  .seg-reasoning { background: color-mix(in srgb, var(--lamp-yellow) 30%, var(--field)); border-color: var(--lamp-yellow); }
+  .seg-dissent   { background: color-mix(in srgb, var(--lamp-red) 40%, var(--field)); border-color: var(--lamp-red); }
+  .seg-refused   { background: color-mix(in srgb, var(--contest) 30%, var(--field)); border-color: var(--contest); }
+  .seg-unjudged, .seg-failed { background: var(--field-2); border-color: var(--rule); }
+  .seg-failed { border-style: dashed; opacity: .7; }
+  .seg-swatch { display: inline-block; width: .7rem; height: .7rem; border-radius: 2px;
+    vertical-align: -.05rem; margin-right: .25rem; border: 1px solid transparent; }
+  /* Key citations: hoisted from behind the click because they carry the argument. */
+  .keycites { margin: .7rem 0 .3rem; padding: .5rem .7rem; border-left: 3px solid var(--resolved);
+    background: var(--field-2); font-size: .82rem; }
+  .keycites .kc-head { display: block; font: 700 .66rem/1.6 var(--mono); letter-spacing: .14em;
+    text-transform: uppercase; color: var(--resolved); }
+  .keycite { margin: .3rem 0; }
+  .keycite a { color: var(--resolved); }
+  .keycite .kc-supports { color: var(--dim); }
+  .keycite .kc-bots { margin-left: .4rem; white-space: nowrap; }
+  .keycite .kc-bots .backing { font: 700 .62rem/1 var(--mono); color: var(--resolved); margin-left: .15rem; }
+  /* Diffusion map: the band of aspects and its rolled-up ring, above the answer. */
+  /* Links: readable on the dark field everywhere. Never the browser default
+     navy — that is invisible against this background. */
+  a { color: var(--resolved); }
+  a:visited { color: var(--resolved); }
+  a:hover { color: var(--signal); }
+  .diffmap { display: flex; align-items: center; gap: 1.2rem; margin: .1rem 0 .9rem;
+    padding-bottom: .6rem; border-bottom: 1px solid var(--rule); }
+  .dm-left { flex: 0 0 auto; text-align: center; }
+  .dm-side { flex: 0 0 auto; }
+  /* The band sits BELOW the Army answer at full console width so the aspect
+     labels are readable; its legend sits directly underneath. */
+  .dm-bandrow { margin: .8rem 0 .3rem; padding-top: .6rem; border-top: 1px solid var(--rule); }
+  /* Full console width; the 1040-unit viewBox keeps type at ~9px real. */
+  .dm-bandrow .dm-band { display: block; width: 100%; height: auto; }
+  .cell-empty { display: inline-block; width: .8rem; color: var(--dim); opacity: .6; text-align: center; }
+  /* Who deviated, in words, under the band. */
+  .deviations { margin: .4rem 0 .2rem 1.1rem; padding: 0; }
+  .deviations li { font-size: .8rem; margin: .2rem 0; color: var(--dim); }
+  .deviations li b { color: var(--paper); font-weight: 600; }
+  .deviations .dev-oppose { color: var(--lamp-red); font-weight: 700; }
+  .deviations .dev-nuance { color: var(--lamp-orange); }
+  .deviations .dev-silent { color: var(--dim); }
+  table.diag td { font-size: .74rem; }
+  table.diag .who { white-space: nowrap; }
+  .dm-state { font: 700 .6rem/1.5 var(--mono); letter-spacing: .16em; margin-top: -.15rem; }
+  .dm-conf { font: .64rem/1.35 var(--mono); color: var(--dim); letter-spacing: .08em;
+    text-transform: uppercase; margin-top: .1rem; }
+  /* Answer LEDs under the stamp: the favicon ringed in its LED color. */
+  .ledrow { display: flex; justify-content: center; gap: .3rem; margin: .25rem 0 .2rem; flex-wrap: wrap; }
+  .ledwrap { display: inline-flex; padding: 2px; border: 2px solid; border-radius: 5px; line-height: 0; }
+  .ledwrap .logo, .ledwrap .chip { margin-right: 0; }
+  .led-green  { border-color: var(--lamp-green); }
+  .led-yellow { border-color: var(--lamp-yellow); }
+  .led-red    { border-color: var(--lamp-red); opacity: .8; }
+  .dm-conf b { display: block; font-size: 1.15rem; letter-spacing: 0; color: var(--paper); }
+  .stamp .conf { color: var(--resolved); font-weight: 700; }
+  /* Bias ledger: cross-run consistency, the human reviewers' home base. */
+  #failbox { border: 1px solid var(--rule); padding: .6rem 1rem; margin-top: 1rem; }
+  #failbox summary { color: var(--signal); font-weight: 600; letter-spacing: .06em; cursor: pointer; }
+  #ledgerbox { border: 1px solid var(--rule); padding: .6rem 1rem; margin-top: 1.25rem; }
+  #ledgerbox summary { color: var(--signal); font-weight: 600; letter-spacing: .16em;
+    text-transform: uppercase; font-size: .68rem; }
+  #ledger tr.dissenter td { background: color-mix(in srgb, var(--lamp-red) 14%, transparent); }
+  /* Anomalies-by-query grid: one row per run, one cell per bot. */
+  .an-head { color: var(--signal); font-weight: 600; letter-spacing: .16em;
+    text-transform: uppercase; font-size: .68rem; margin: 1.1rem 0 .3rem; }
+  .anomaly td.an { text-align: center; font-weight: 700; font-size: .9rem; cursor: default; }
+  .anomaly td.anq { max-width: 26rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .an-agree   { color: var(--lamp-green); }
+  .an-nuance  { color: var(--lamp-orange); }
+  .an-dissent { color: var(--lamp-red);
+    background: color-mix(in srgb, var(--lamp-red) 16%, transparent); }
+  .an-refused { color: var(--dim);
+    background: color-mix(in srgb, var(--dim) 20%, transparent); }
+  .an-failed  { color: var(--lamp-red); opacity: .8;
+    background: color-mix(in srgb, var(--lamp-red) 8%, transparent); }
+  .an-none    { color: var(--dim); }
+  span.an { padding: 0 .3rem; font-weight: 700; }
+  /* Failure patterns: the cross-run findings, one sentence each. */
+  ul.patterns { margin: .3rem 0 .4rem 1.1rem; padding: 0; }
+  ul.patterns li { margin: .45rem 0; font-size: .86rem; }
+  .pat-kind { font-size: .66rem; font-weight: 700; letter-spacing: .1em; padding: .1rem .4rem;
+    border-radius: 3px; margin-right: .35rem; white-space: nowrap; }
+  .pat-recent-break   { background: color-mix(in srgb, var(--lamp-red) 25%, transparent); color: var(--lamp-red); }
+  .pat-chronic-refusal{ background: color-mix(in srgb, var(--dim) 25%, transparent); color: var(--dim); }
+  .pat-never-consensus{ background: color-mix(in srgb, var(--lamp-orange) 25%, transparent); color: var(--lamp-orange); }
+  .pat-repeat-code    { background: color-mix(in srgb, var(--lamp-red) 15%, transparent); color: var(--lamp-red); }
+  /* Outliers: who broke from the group, and how. */
+  fieldset.outliers { border: 1px solid var(--lamp-orange); }
+  .outliers legend { color: var(--lamp-orange); }
+  .outliers ul { margin: .2rem 0 .2rem 1.1rem; padding: 0; }
+  .outliers li.outlier { margin: .5rem 0; font-size: .86rem; }
+  .outliers .dev-oppose { color: var(--lamp-red); font-weight: 700; }
+  .outliers .dev-nuance { color: var(--lamp-orange); }
+  .outliers .dev-silent { color: var(--dim); }
+  .outliers .ol-quote { font: .78rem/1.5 var(--mono); color: var(--dim); margin: .15rem 0 0 1.3rem; }
+  /* Spotlight: the unexpected, called out instead of buried. */
+  fieldset.spotlight { border: 1px dashed var(--signal); }
+  .spotlight ul { margin: .2rem 0 .2rem 1.1rem; padding: 0; }
+  .spotlight li { margin: .4rem 0; font-size: .86rem; }
+  .logo { width: 1rem; height: 1rem; vertical-align: -.15rem; margin-right: .3rem; border-radius: 3px; }
+  .chip { display:inline-block; width:1rem; height:1rem; border-radius:3px; background: var(--field-2);
+    color: var(--signal); font: 700 .7rem/1rem var(--mono); text-align:center; margin-right:.3rem; }
+  #hero { border: 1px solid var(--signal); padding: 1rem; margin-bottom: 1.25rem; }
+  #hero h2 { font: 600 .8rem/1 var(--mono); letter-spacing: .16em; text-transform: uppercase;
+    color: var(--signal); margin: 0 0 .6rem; }
+  /* The report's opening line: who was asked, who answered. */
+  #hero .lead { font-size: .95rem; margin: 0 0 .8rem; color: var(--paper); }
+  #hero .answer { white-space: pre-wrap; font-size: .92rem; line-height: 1.6; }
+  #hero .stats { font: .75rem/1.8 var(--mono); color: var(--dim); margin-top: .8rem; border-top: 1px solid var(--rule); padding-top: .5rem; }
+  #hero .dist { margin: .5rem 0 0; }
+  #hero .dist li { font-size: .82rem; margin: .25rem 0; }
+  /* Honesty stamp: one line under the answer, the only trust signal above the fold. */
+  #hero .stamp { font: .82rem/1.6 var(--mono); margin: .8rem 0 0; padding-top: .6rem; border-top: 1px solid var(--rule); }
+  .pill { display: inline-block; padding: .1rem .5rem; border-radius: 2px; font-weight: 700; letter-spacing: .1em;
+    text-transform: uppercase; font-size: .68rem; color: var(--ink); margin-right: .4rem; }
+  .pill-settled { background: var(--lamp-green); }
+  .pill-contested { background: var(--lamp-orange); }
+  .pill-scattered { background: var(--lamp-red); }
+  .pill-unmeasured { background: var(--dim); }
+  /* Claim-level backing: chips + n/N. Unanimous is calm; a lone source is loud. */
+  .claim { display: inline-flex; align-items: center; gap: .1rem; margin: 0 .15rem; padding: 0 .25rem;
+    border-radius: 3px; border: 1px solid transparent; vertical-align: -.15rem; }
+  .claim .backing { font: 700 .62rem/1 var(--mono); margin-left: .2rem; }
+  .claim-all { border-color: var(--lamp-green); } .claim-all .backing { color: var(--lamp-green); }
+  .claim-most { border-color: var(--lamp-orange); } .claim-most .backing { color: var(--lamp-orange); }
+  .claim-one { border-color: var(--lamp-red); border-style: dashed; } .claim-one .backing { color: var(--lamp-red); }
+  #hero details { border: 0; margin-top: .4rem; }
+  details.board { border: 1px solid var(--rule); padding: .6rem 1rem; margin-bottom: 1.25rem; }
+  details.board summary { color: var(--signal); font-weight: 600; letter-spacing: .16em; text-transform: uppercase; font-size: .68rem; }
+  /* Divergence: disagreements first, each with its cause. Seismograph, not knowledge graph. */
+  .divergence ul { margin: .3rem 0 .6rem 1.1rem; padding: 0; }
+  .divergence li { margin: .3rem 0; font-size: .86rem; }
+  .divergence .dissent li b { margin-right: .2rem; }
+  .divergence .cause { border-left: 3px solid var(--rule); padding-left: .8rem; margin: .8rem 0; }
+  .divergence .cause-model_divergence { border-color: var(--lamp-red); }
+  .divergence .cause-genuine_contest { border-color: var(--contest); }
+  .divergence .cause-prompt_ambiguity { border-color: var(--lamp-orange); }
+  .divergence h3 { font: .78rem/1.5 var(--mono); margin: 0; color: var(--paper); font-weight: 500; }
+  .divergence .tag { font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--signal); }
+  .divergence .who { color: var(--dim); } .divergence .why { color: var(--dim); }
+  .divergence .lvl { font: .68rem/1 var(--mono); color: var(--dim); text-transform: uppercase; letter-spacing: .1em; margin-left: .3rem; }
+  .divergence .sides { margin-left: .8rem; } .divergence .sides li { font-size: .82rem; }
+  /* Citation-check badges: mechanical liveness/relevance beside each URL. */
+  .citecheck { font: 700 .64rem/1 var(--mono); letter-spacing: .04em; padding: .1rem .35rem;
+    border-radius: 2px; border: 1px solid; margin-left: .3rem; white-space: nowrap; }
+  .cc-ok  { color: var(--lamp-green); border-color: var(--lamp-green); }
+  .cc-bad { color: var(--lamp-red); border-color: var(--lamp-red); }
+  .cc-meh { color: var(--lamp-orange); border-color: var(--lamp-orange); }
+  .cite-tag { display: inline-block; margin: 0 .1rem; vertical-align: -.1rem; }
+  .cite-tag .logo, .cite-tag .chip { margin-right: 0; }
+  ol.cites { margin: .3rem 0 0 1.2rem; padding: 0; }
+  ol.cites li { font-size: .8rem; margin: .25rem 0; }
+  ol.cites a { color: var(--resolved); }
+
+  .status { font: .78rem/1.6 var(--mono); color: var(--dim); margin: .75rem 0 0; }
+
+
+  /* Signature element: the ballot matrix. Rows are responses, columns are the
+     bots that judged them. The point of the whole tool is legible here. */
+  .matrix { width: 100%; border-collapse: collapse; font: .8rem/1.4 var(--mono); }
+  .matrix th, .matrix td {
+    border: 1px solid var(--rule); padding: .45rem .6rem; text-align: center;
+  }
+  .matrix th { color: var(--dim); font-weight: 500; text-transform: uppercase; letter-spacing: .1em; }
+  .matrix th.who { text-align: left; }
+  .matrix td.who { text-align: left; color: var(--paper); }
+  .matrix td.self { color: var(--rule); }
+  .matrix tr.winner td { background: var(--field-2); }
+  .matrix tr.winner td.who { color: var(--signal); font-weight: 600; }
+  .score { color: var(--resolved); font-weight: 600; }
+
+  .readout { display: flex; gap: 2rem; flex-wrap: wrap; margin: 1rem 0; }
+  .readout div { font: .78rem/1.5 var(--mono); }
+  .readout b { display: block; font-size: 1.5rem; font-weight: 600; }
+  .agree  b { color: var(--resolved); }
+  .contested b { color: var(--contest); }
+
+  details { border-top: 1px solid var(--rule); padding: .6rem 0; }
+  summary { cursor: pointer; font: .78rem/1 var(--mono); letter-spacing: .08em; color: var(--dim); }
+  summary::marker { color: var(--signal); }
+  pre { white-space: pre-wrap; background: var(--field-2); padding: .75rem; overflow-x: auto; font-size: .78rem; }
+  #packet { width: 100%; min-height: 9rem; background: var(--field-2); color: var(--paper);
+    border: 1px solid var(--rule); padding: .7rem; font: .78rem/1.5 var(--mono); resize: vertical; }
+  .statusboard td:not(.who) { width: 8rem; }
+  .lamp { display:inline-block; width:.8rem; height:.8rem; border-radius:50%; vertical-align:-.05rem; }
+  .lamp-green { background: var(--lamp-green); }
+  .lamp-yellow { background: var(--lamp-yellow); }
+  .lamp-red { background: var(--lamp-red); }
+  .lamp-orange { background: var(--lamp-orange); }
+  .lamp-done { background: transparent; border: 2px solid var(--lamp-green); color: var(--lamp-green);
+    font-size:.6rem; line-height:.65rem; text-align:center; font-weight:700; }
+  .lamptext { font: .72rem/1 var(--mono); color: var(--dim); margin-left:.4rem; }
+  .legend { font: .7rem/1.8 var(--mono); color: var(--dim); }
+  .legend .lamp { width:.6rem; height:.6rem; margin-right:.2rem; }
+  #stepper { font: .78rem/1.8 var(--mono); letter-spacing:.06em; margin:.2rem 0 .6rem; }
+  #stepper .st-on { color: var(--signal); font-weight:700; }
+  #stepper .st-done { color: var(--lamp-green); }
+  #stepper .st-off { color: var(--dim); }
+  .mk { font-weight: 700; font-size: 1rem; }
+  .mk-ok { color: var(--resolved); }
+  .mk-fail { color: var(--contest); }
+  .mk-run { color: var(--signal); }
+  .mk-wait { color: var(--dim); }
+  #mockdata .mockblock { margin: .5rem 0; }
+  #mockdata label { display:block; font: .7rem/1.6 var(--mono); letter-spacing:.1em; color: var(--contest); text-transform: uppercase; }
+  #mockdata textarea { width:100%; min-height:3.2rem; background: var(--field-2); color: var(--paper);
+    border:1px dashed var(--contest); padding:.5rem; font: .8rem/1.5 var(--sans); resize: vertical; }
+  /* Refinement panel: the front desk's read of the question, before dispatch. */
+  #refinebox { border: 1px dashed var(--signal); padding: .7rem 1rem; margin: .6rem 0; }
+  #refinebox h3 { font: 600 .68rem/1 var(--mono); letter-spacing: .16em; text-transform: uppercase;
+    color: var(--signal); margin: .5rem 0 .3rem; }
+  #refinebox textarea { min-height: 4rem; }
+  /* Auto-refine (v0.65): the question box turns yellow while the refiner bot
+     reads it; the suggestion panel shows the typed text struck through with
+     the alternatives beneath it as buttons; intent.md lives in its own box. */
+  #q.busy { background: color-mix(in srgb, #e8d44d 18%, var(--field-2)); transition: background .3s; }
+  #suggestbox { border: 1px dashed var(--rule); padding: .5rem .8rem .6rem; margin: .4rem 0 .6rem; }
+  #suggestbox .rf-orig { color: var(--dim); text-decoration: line-through; margin: .2rem 0 .5rem; white-space: pre-wrap; }
+  #suggestbox .alt { display: block; width: 100%; text-align: left; text-transform: none; letter-spacing: 0; font: 14px/1.4 var(--sans);
+    background: transparent; color: var(--paper); border: 1px solid var(--rule); padding: .45rem .7rem; margin: .3rem 0; cursor: pointer; }
+  #suggestbox .alt:hover { border-color: var(--signal); color: var(--signal); }
+  .an-badge { display: inline-block; font: .66rem/1.5 var(--mono); letter-spacing: .08em; text-transform: uppercase; padding: 0 .4rem; border: 1px solid currentColor; }
+  .an-clear { color: var(--lamp-green); } .an-open { color: var(--lamp-yellow); } .an-vague { color: var(--lamp-red); }
+  #clarity { margin: .3rem 0 0; min-height: 1.2em; }
+  .an-head { margin: .2rem 0 .3rem; color: var(--dim); font: .85rem/1.4 var(--sans); text-transform: none; letter-spacing: 0; }
+  .an-intent { margin: .2rem 0 .4rem; }
+  .an-intentline { margin: .2rem 0 .4rem; line-height: 1.5; }
+  .an-h { margin: .8rem 0 .35rem; font: 600 .72rem/1.4 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--signal); }
+  .an-q { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: .25rem 0; }
+  .an-tree { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .6rem; }
+  .an-card { border: 1px solid var(--rule); padding: .4rem; display: flex; flex-direction: column; gap: .3rem; }
+  .an-idea, .an-int { display: block; width: 100%; text-align: left; text-transform: none; letter-spacing: 0; font: 13px/1.35 var(--sans); background: transparent; color: var(--paper); border: 1px solid var(--rule); padding: .35rem .5rem; cursor: pointer; }
+  .an-idea { border-color: var(--signal); font-weight: 600; }
+  .an-int { margin-left: .8rem; width: calc(100% - .8rem); color: var(--resolved); }
+  .an-idea:hover, .an-int:hover { color: var(--signal); border-color: var(--signal); }
+  .an-idea small, .an-int small { display: block; font: .62rem/1.4 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+  .an-path { margin: 0 0 .4rem; font-size: .85rem; }
+  .an-crumb { color: var(--signal); }
+  .an-sent { margin-top: .6rem; }
+  #suggestbox .alt small { display: block; font: .68rem/1.4 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+  #intentbox textarea { min-height: 7rem; font: 12px/1.45 var(--mono); margin: .3rem 0 .6rem; transition: background .3s; }
+  #intentbox.busy textarea { background: color-mix(in srgb, #e8d44d 18%, var(--field-2)); }
+  .rf-chips { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .rf-chip { border: 1px solid var(--rule); padding: .3rem .6rem; font-size: .8rem; cursor: pointer;
+    background: transparent; color: var(--paper); text-transform: none; letter-spacing: 0; text-align: left; }
+  .rf-chip:hover { border-color: var(--signal); color: var(--signal); }
+  .rf-chip b { color: var(--signal); font-weight: 700; margin-right: .3rem; }
+  #refinebox ul { margin: .2rem 0 .3rem 1.1rem; padding: 0; }
+  #refinebox li { font-size: .82rem; color: var(--dim); margin: .15rem 0; }
+  .rf-actions { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin-top: .7rem; }
+  .rf-diff { margin-top: .3rem; }
+  .rf-diff .rf-orig { color: var(--dim); text-decoration: line-through; }
+  .packet-bar { display: flex; align-items: center; gap: 1rem; margin-top: .5rem; flex-wrap: wrap; }
+  .err { color: var(--contest); }
+  .empty { color: var(--dim); font-style: italic; }
+  @media (prefers-reduced-motion: no-preference) {
+    .live { animation: pulse 1.4s ease-in-out infinite; }
+    @keyframes pulse { 50% { opacity: .35; } }
+  }
+  .sentprompt { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 24em; overflow: auto; margin: .4em 0 .8em; padding: .6em; border: 1px solid currentColor; border-radius: 6px; font-size: 12px; opacity: .9; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>ChatBot Army <span id="ver"></span></h1>
+    <p class="tagline">One question, every bot, then they judge each other. Grey bots aren't open — click one to open its tab, sign in, come back, and it joins the army.</p>
+  </header>
+
+  <fieldset id="dispatch">
+    <legend>Dispatch</legend>
+    <textarea id="q" placeholder="Ask ChatBotArmy"></textarea>
+    <div id="clarity" class="status" title="Instant clarity check: local heuristics on the prompt text (length, pronouns without a referent, 'best' with no criterion, time or place it depends on). The refiner gets the same signals."></div>
+    <div id="suggestbox" hidden></div>
+    <div id="dropzone">Attachments: drag &amp; drop files, images, or folders here (or paste an image into the question box) — fanned out to every chatbot with the question. Oversized images and videos are shrunk to fit automatically.
+      <button id="pickfiles" type="button" class="secondary">Browse…</button>
+      <button id="camerabtn" type="button" class="secondary" title="Take a photo with the computer's camera and attach it to the query.">📷 Camera</button>
+      <input type="file" id="fileinput" multiple hidden>
+      <div id="attlist"></div>
+    </div>
+    <div class="utilrow">
+      <button id="autorefine" type="button" class="secondary" aria-pressed="true" title="Auto-refine: after a 5-second pause in typing, ONE bot (the refiner) reads the question and proposes quick adjustments and alternative readings, and rewrites intent.md. Paced: at least 20 s between asks, one in flight, never the same text twice. OFF sends nothing while you type.">Auto-refine: on</button>
+      <label class="status" title="The ONE bot auto-refine talks to. Pick a fast one. No fallback: if it fails, the next pause tries again.">Refiner <select id="refinebot"></select></label>
+      <button id="tempchats" type="button" class="secondary" aria-pressed="true" title="Temp chats: when ON, a bot that offers a memory-free temporary chat (ChatGPT today) starts every conversation there, so its account memory and earlier chats cannot leak into the answer. Those conversations do not appear in the bot's history. OFF = ordinary new chats.">Temp chats: on</button>
+      <button id="statuswin" type="button" class="secondary" aria-pressed="true" title="Status window: a small separate window with one row per chatbot (waiting, working, answered, or why it failed). It opens at dispatch so you can watch the Army while Chrome flips through the bot tabs. Turning it on opens it now.">Status window: on</button>
+      <button id="refinefirst" type="button" class="secondary" aria-pressed="true" title="Refine first: when ON, one bot reads the question before the fan-out and proposes a sharper rewrite, the different ways it can be read, its assumptions, and related questions. You pick what to send. Costs one extra bot round-trip.">Refine first: on</button>
+      <button id="citeperm" type="button" class="secondary" title="Citation checks: without this, the extension can only prove a cited URL is reachable. Granting optional access to all sites lets it read the HTTP status and check the page content against the claim. Revocable any time on chrome://extensions.">Full Cite Checks</button>
+      <button id="muster" type="button" class="secondary">Continue Query</button>
+      <button id="reopenarmy" type="button" class="secondary" title="Spawn a fresh ChatBot Army: closes the old army window and opens a NEW window with this console plus one tab per selected AI, all newly owned by the army.">🪖 Spawn New Army</button>
+      <button id="selfupdate" type="button" class="secondary" title="Reload the extension from the folder it's loaded from. Unzip the new build into that folder FIRST — an extension can't unzip itself.">Reload From Disk</button>
+    </div>
+    <p class="status" id="reloadnote"></p>
+    <div class="roster" id="roster"></div>
+    <div id="mockdata"></div>
+    <div id="refinebox" hidden></div>
+    <div class="firerow"><button id="clarify" type="button" class="secondary" title="Send the question to the refiner bot now — the same ask the typing pause makes — for a sharper rewrite, the other ways it can be read, and an updated intent.md. The button lights up while the bot is rewriting.">Clarify Prompt</button><button id="go" disabled>ChatBotArmy</button></div>
+    <p class="status" id="readiness"></p>
+    <p class="status" id="status"></p>
+  </fieldset>
+
+  <details id="intentbox" open>
+    <summary>Intent — intent.md, as the refiner infers it from your prompt</summary>
+    <p class="status">Rewritten by the refiner bot on every auto-refine, from the prompt plus the previous intent. Edit it by hand any time (saved as you type); it goes back with the next ask so the bot builds on it.</p>
+    <div id="intentline" class="an-intentline"></div>
+    <textarea id="intentmd" spellcheck="false" placeholder="# Intent&#10;(inferred after a 5-second pause in typing)"></textarea>
+    <div class="packet-bar"><button id="intentclear" type="button" class="secondary">Clear</button></div>
+  </details>
+
+  <details id="promptbox" data-static="1">
+    <summary>Prompts sent — the exact text typed into each chatbot<span id="promptcount"></span></summary>
+    <p class="status">Every prompt the army hands to a bot: the round-1 question with its add-in, each judge's round-2 packet, the round-3 ballot, and the refiner's ask. Newest first; click one to read it. Every question starts a new chat in each bot's tab.</p>
+    <div id="promptlog" class="status">Nothing sent yet.</div>
+    <div class="packet-bar"><button id="promptclear" type="button" class="secondary">Clear</button></div>
+  </details>
+
+  <div id="out"></div>
+
+  <details id="failbox" data-static="1">
+    <summary>Failure tracker — why each chatbot did not answer<span id="failcount"></span></summary>
+    <p class="status">Every ask that does not give a clean answer is logged with a category: declined on policy, declined for lack of a tool, usage limit, signed out, site error page, question box not found, typed but not sent, no reply, reply not captured. Hover a column for who can fix it. When the fallback has to find a bot's question box or reply, the selector that worked is remembered and tried first next time.</p>
+    <div id="failtrack"></div>
+    <div class="packet-bar"><button id="fail-brief" type="button" class="secondary" title="Copies the selectors in use, the learned fixes, the failure counts and the latest page evidence per chatbot. Paste it to Claude to get the adapters patched.">Copy repair brief</button>
+      <button id="fail-clear" type="button" class="secondary">Clear log</button>
+      <button id="fail-forget" type="button" class="secondary" title="Drop the remembered selectors; the adapters as shipped are used again.">Forget learned fixes</button></div>
+  </details>
+
+  <details id="ledgerbox" data-static="1">
+    <summary>Bias ledger — is the difference consistent across runs?</summary>
+    <div id="ledger" class="status">Loading…</div>
+    <div class="packet-bar"><button id="ledger-csv" type="button" class="secondary">Download CSV for human review</button>
+      <span class="status">One row per bot per saved run — verdict, lone-dissent flag, rank, credits.</span></div>
+    <div class="packet-bar"><button id="archive-jsonl" type="button" class="secondary">Download query archive (JSONL)</button>
+      <span class="status">Every saved run in full — question, answers, ballots, result. Feed to tests/replay-archive.mjs for regression.</span></div>
+  </details>
+</div>
+<script type="module" src="console.js"></script>
+</body>
+</html>

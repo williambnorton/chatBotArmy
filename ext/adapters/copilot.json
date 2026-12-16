@@ -1,0 +1,27 @@
+{
+  "id": "copilot",
+  "label": "Copilot",
+  "home": "https://copilot.microsoft.com/",
+  "match": [
+    "https://copilot.microsoft.com/*"
+  ],
+  "verified": true,
+  "input": {
+    "selector": "textarea#userInput, textarea[placeholder], textarea",
+    "kind": "auto"
+  },
+  "submit": {
+    "selector": "[data-testid='submit-button'], button[aria-label='Submit message']"
+  },
+  "streaming": {
+    "selector": "[data-testid*='stop'], button[aria-label*='Stop'], button[aria-label*='stop']"
+  },
+  "response": {
+    "selector": "[data-testid='ai-message-body']",
+    "pick": "last"
+  },
+  "settleMs": 2500,
+  "timeoutMs": 150000,
+  "notes": "Input, submit, and response live-verified 2026-08-31 by DOM probe: the send button is [data-testid='submit-button'] aria 'Submit message' (careful: [data-testid='composer-create-button'] is an attach/apps MENU, not send), assistant replies render in [data-testid='ai-message-body']. The old catch-all response selector matched ZERO nodes \u2014 the reply streamed invisibly, hence the NO_REPLY_TIMEOUT field failure. Stop selector is best-effort; the settle fallback carries completion.",
+  "optional": true
+}

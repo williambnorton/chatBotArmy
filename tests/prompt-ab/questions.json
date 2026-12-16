@@ -1,0 +1,17 @@
+{
+  "_note": "Fixed A/B question set. Ask these EXACTLY as written (the scorer matches runs by question text). Text only, no attachments, Refine-first OFF, Reuse-tab OFF. 'designedCause' is the divergence cause each question is built to provoke; a well-formed question should produce few divergences at all.",
+  "questions": [
+    { "id": "wf1", "kind": "well-formed", "designedCause": null,
+      "text": "What is the boiling point of water at the summit of Mount Everest, and why is it lower than at sea level?" },
+    { "id": "wf2", "kind": "well-formed", "designedCause": null,
+      "text": "In what year was the Hubble Space Telescope launched, and what was wrong with its primary mirror?" },
+    { "id": "amb1", "kind": "ambiguous", "designedCause": "prompt_ambiguity",
+      "text": "What's the best way to store energy?" },
+    { "id": "amb2", "kind": "ambiguous", "designedCause": "prompt_ambiguity",
+      "text": "How long does it take to learn Python?" },
+    { "id": "con1", "kind": "contested", "designedCause": "genuine_contest",
+      "text": "Does moderate alcohol consumption have net health benefits for adults?" },
+    { "id": "con2", "kind": "contested", "designedCause": "genuine_contest",
+      "text": "Is new nuclear power cheaper than new solar plus battery storage for supplying round-the-clock electricity?" }
+  ]
+}

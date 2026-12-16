@@ -1,0 +1,28 @@
+{
+  "id": "mock-bravo",
+  "label": "Mock bravo",
+  "home": "http://127.0.0.1:8899/mock.html?bot=bravo&dialog=1",
+  "match": [
+    "http://127.0.0.1:*/mock.html?bot=bravo*",
+    "http://localhost:*/mock.html?bot=bravo*"
+  ],
+  "verified": true,
+  "mock": true,
+  "input": {
+    "selector": "#composer",
+    "kind": "auto"
+  },
+  "submit": {
+    "selector": "#send"
+  },
+  "streaming": {
+    "selector": "#stop"
+  },
+  "response": {
+    "selector": ".assistant-msg",
+    "pick": "last"
+  },
+  "settleMs": 400,
+  "timeoutMs": 30000,
+  "maxPromptChars": 10000
+}

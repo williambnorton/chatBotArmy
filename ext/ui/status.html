@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ChatBot Army status</title>
+<style>
+  :root { --field:#16232b; --rule:#2f4550; --paper:#f2efe6; --signal:#e8a33d; --dim:#7e97a3; --green:#5fb87a; --yellow:#e3d34b; --red:#d95f5a;
+          --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: .8rem 1rem 1rem; background: var(--field); color: var(--paper); font: 13px/1.45 var(--mono); }
+  h1 { margin: 0 0 .2rem; font-size: .8rem; letter-spacing: .16em; text-transform: uppercase; color: var(--signal); }
+  #q { color: var(--paper); margin: .2rem 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #phase { color: var(--dim); margin-bottom: .6rem; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: .38rem .5rem; border-top: 1px solid var(--rule); vertical-align: top; }
+  th { color: var(--dim); font-weight: 400; font-size: .72rem; letter-spacing: .1em; text-transform: uppercase; }
+  .lamp { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; margin-right: .4rem; vertical-align: -.05rem; background: var(--rule); }
+  .lamp.working { background: var(--yellow); } .lamp.ok { background: var(--green); } .lamp.bad { background: var(--red); }
+  .why { color: var(--dim); display: block; font-size: .72rem; margin-left: 1.1rem; }
+  .bad-text { color: var(--red); }
+</style>
+</head>
+<body>
+  <h1>ChatBot Army status</h1>
+  <div id="q">No run yet.</div>
+  <div id="phase"></div>
+  <table>
+    <thead><tr><th>Chatbot</th><th>Answer</th><th>Group answer</th><th>Vote</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <script type="module" src="status.js"></script>
+</body>
+</html>

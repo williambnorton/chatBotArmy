@@ -1,0 +1,57 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Mock editor bot</title>
+<style>
+  body { font: 14px/1.5 system-ui, sans-serif; margin: 2rem; max-width: 44rem; }
+  .assistant-msg { background: #eef; padding: .75rem; margin: .5rem 0; white-space: pre-wrap; }
+  .user-msg { background: #efe; padding: .75rem; margin: .5rem 0; }
+  #composer { width: 100%; min-height: 4rem; border: 1px solid #999; padding: .5rem; }
+  #stop { display: none; }
+</style>
+<h1 id="who">Mock editor bot</h1>
+<div id="log"></div>
+<div id="composer" contenteditable="true"></div>
+<input type="file" id="mockfile" multiple>
+<button id="send">Send</button>
+<button id="stop">Stop generating</button>
+<script>
+  // A stand-in for the prompt wheel's editor bot. It keeps a growing
+  // conversation (several .assistant-msg nodes, like a real site), echoes the
+  // WHEEL token the ask carries, and answers from the question's words so a
+  // harness can check that results match the query and change on each layer.
+  const params = new URLSearchParams(location.search);
+  const delay = Number(params.get('delay') || 400);
+  document.getElementById('who').textContent = 'Mock editor bot: ' + (params.get('bot') || 'alpha');
+  const log = document.getElementById('log'), composer = document.getElementById('composer'), stopBtn = document.getElementById('stop');
+  const line = (prompt, label) => { const m = prompt.split('\n'); const i = m.findIndex((l) => l.trim().endsWith(label)); return i >= 0 ? (m[i + 1] || '').trim() : ''; };
+  const block = (prompt, label) => { const m = prompt.split('\n'); const i = m.findIndex((l) => l.trim() === label); const out = []; for (let k = i + 1; i >= 0 && k < m.length && m[k].trim(); k++) out.push(m[k].trim()); return out.filter((l) => l !== '(none)'); };
+  function replyFor(prompt) {
+    const token = (prompt.match(/WHEEL-[a-z0-9]+/) || [''])[0];
+    const q = line(prompt, 'They have typed:') || line(prompt, 'Someone typed this into a chatbot:') || '(no question)';
+    const kw = (q.toLowerCase().match(/[a-z]{4,}/g) || ['idea']).slice(0, 2).join(' ');
+    const head = token ? token + '\n' : '';
+    if (/Reply with ONLY a single JSON object/.test(prompt)) {
+      const picked = block(prompt, 'Items they have already pulled into the prompt (name — description):');
+      const layer = picked.length;
+      const item = (q2, k) => ({ name: `${kw} ${q2} ${k} L${layer}`, desc: `about ${q} (${q2})`, ring: 1 + (k % 3) });
+      const quads = {};
+      for (const q2 of ['q1', 'q3', 'q4']) quads[q2] = [0, 1, 2, 3, 4, 5].map((k) => item(q2, k));
+      quads.q2 = [0, 1, 2].map((k) => ({ name: `ask about ${kw} ${k} L${layer}?`, desc: `ask about ${kw} ${k} L${layer}?`, ring: 1 + k }));
+      return head + JSON.stringify({ quadrants: quads, intent_md: `# Intent\nLikely goal: ${q} (layer ${layer})` });
+    }
+    const ctx = block(prompt, 'They selected these contexts to blend into it (name — description):').map((l) => l.split(' — ')[0]);
+    return head + `REWRITTEN: ${q} [${ctx.join('|')}]`;
+  }
+  function send() {
+    const text = composer.innerText.trim(); if (!text) return;
+    composer.innerHTML = '';
+    const u = document.createElement('div'); u.className = 'user-msg'; u.textContent = text; log.appendChild(u);
+    stopBtn.style.display = 'inline-block';
+    setTimeout(() => {
+      const a = document.createElement('div'); a.className = 'assistant-msg'; a.textContent = replyFor(text); log.appendChild(a);
+      stopBtn.style.display = 'none';
+    }, delay);
+  }
+  document.getElementById('send').addEventListener('click', send);
+  composer.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+</script>

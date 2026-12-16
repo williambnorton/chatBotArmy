@@ -1,0 +1,321 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Mock Chat</title>
+<style>
+  body { font: 14px/1.5 system-ui, sans-serif; margin: 2rem; max-width: 44rem; }
+  .assistant-msg { background: #eef; padding: .75rem; margin: .5rem 0; white-space: pre-wrap; }
+  .user-msg { background: #efe; padding: .75rem; margin: .5rem 0; }
+  #composer { width: 100%; min-height: 4rem; border: 1px solid #999; padding: .5rem; }
+  button { padding: .4rem .9rem; margin-right: .5rem; }
+  #stop { display: none; }
+</style>
+<h1 id="who">Mock Chat</h1>
+<div id="log"></div>
+<div id="composer" contenteditable="true"></div>
+<input type="file" id="mockfile" multiple>
+<button id="send">Send</button>
+<button id="stop">Stop generating</button>
+
+<script>
+  // ?bot=alpha  names this mock.  ?style=json makes it emit ballot-shaped JSON.
+  const params = new URLSearchParams(location.search);
+  const bot = params.get('bot') || 'alpha';
+  const delay = Number(params.get('delay') || 30);
+  const hostile = params.get('hostile') === '1';
+  document.getElementById('who').textContent = 'Mock Chat: ' + bot;
+  document.title = 'Mock ' + bot;
+
+  const log = document.getElementById('log');
+  const composer = document.getElementById('composer');
+  const stopBtn = document.getElementById('stop');
+
+  if (hostile) {
+    // Ambient mutation churn, like Gemini/Perplexity home screens.
+    const tick = document.createElement('div');
+    document.body.appendChild(tick);
+    setInterval(() => { tick.textContent = 'tick ' + Date.now(); }, 250);
+    // Late hydration that re-arms whenever the tab regains focus: the composer
+    // eats input for 1.5s after activation -- exactly when the staggered
+    // launcher pastes. Tests the paste-retry loop for real.
+    let armedUntil = Date.now() + 2000;
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) armedUntil = Date.now() + 1500;
+    });
+    composer.addEventListener('input', () => {
+      if (Date.now() < armedUntil) composer.innerHTML = '';
+    });
+  }
+
+  // Deterministic per-bot ordering so tests can assert on the aggregate.
+  const PREF = {
+    alpha: ['A', 'B', 'C', 'D'],
+    bravo: ['B', 'A', 'D', 'C'],
+    charlie: ['A', 'C', 'B', 'D'],
+    delta:  ['A', 'B', 'D', 'C'],
+  };
+
+  // Scripted mode: the e2e-dispersion harness serves /script?bot=NAME with
+  // {answer, ballotRefusal, truth:{rankingPref, aspects, verdictByBot,
+  // divergences, final_answer, citations}} for the CURRENT scenario. When
+  // present it overrides the canned capital-of-France logic, so full-pipeline
+  // tests can model dispersive and politically sensitive answer sets. The
+  // page maps bot NAMES to the prompt's per-judge letter assignment at reply
+  // time, exactly as a real judge would read the packet.
+  let script = null;
+  fetch('/script?bot=' + bot).then(r => r.ok ? r.json() : null).then(j => { script = j; applyFailMode(); }).catch(() => {});
+
+  // FAILURE MODES (v0.74, tests/e2e-failures.mjs): the scripted harness can
+  // make a mock reproduce each real-site failure the army must name.
+  //   login      signed out: no composer, a password field and a Log in button
+  //   errorpage  "Something went wrong" page, nothing else (Grok, 2026-11-16)
+  //   nocomposer a full page of text with no question box (a redesign)
+  //   captcha    "verify you are human" dialog that eats every send
+  //   drift      composer and reply renamed (adapter selectors rot; the
+  //              generic hunt must find both)
+  //   deadsend   send button and Enter both ignored
+  //   ratelimit  send clears the box, then a usage-limit banner, no reply
+  //   toolong    send refused with a "message exceeds" banner, box kept
+  //   noreply    send accepted, nothing ever comes back
+  //   nocapture  reply streams into an element neither selector knows
+  //   image      reply is a picture, no text
+  const failMode = () => (script && script.fail) || '';
+  function applyFailMode() {
+    const f = failMode();
+    if (f === 'login') {
+      composer.remove(); document.getElementById('send').remove();
+      const box = document.createElement('div');
+      box.innerHTML = '<p>Sign in to continue.</p><input type="email" placeholder="Email"> <input type="password" placeholder="Password"> <button>Log in</button>';
+      document.body.appendChild(box);
+    } else if (f === 'errorpage') {
+      document.body.innerHTML = '<h2>Something went wrong</h2><p>Something unexpected happened. We are working to prevent this in the future.</p><button>Reload page</button>';
+    } else if (f === 'nocomposer') {
+      composer.remove(); document.getElementById('send').remove();
+      const p = document.createElement('div');
+      p.textContent = ('Welcome to the new workspace. Projects, files and conversations now live in one place. ' +
+        'Pick a project on the left to see its history, or browse the gallery of templates to start something new. ').repeat(5);
+      document.body.appendChild(p);
+    } else if (f === 'captcha') {
+      const ov = document.createElement('div');
+      ov.setAttribute('role', 'dialog');
+      ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:99';
+      ov.innerHTML = '<div style="background:#fff;padding:1.5rem"><p>Please verify you are human to continue.</p><button>I am not a robot</button></div>';
+      document.body.appendChild(ov);
+      dialogOpen = true;
+    } else if (f === 'drift') {
+      composer.id = 'composer2';
+      composer.style.cssText = 'width:100%;min-height:4rem;border:1px solid #999;padding:.5rem';
+    }
+  }
+
+  // Attachment awareness: like a real chatbot, this page has a file input;
+  // replies echo what arrived so the harness can PROVE delivery end-to-end.
+  const attached = [];
+  document.getElementById('mockfile').addEventListener('change', (e) => {
+    for (const f of e.target.files) attached.push(f.name);
+  });
+  const attNote = () => attached.length ? ' [received attachments: ' + attached.join(', ') + ']' : '';
+
+  function scriptedReply(prompt) {
+    const t = script.truth || {};
+    if (/AGGREGATE ANSWERS/.test(prompt)) {
+      const pairs = [...prompt.matchAll(/### ([^\n]+)'s aggregate \(Aggregate ([A-Z])\)/g)].map(m => [m[1], m[2]]);
+      const byName = Object.fromEntries(pairs.map(([n, l]) => [n.replace(/^Mock /i, '').toLowerCase().trim(), l]));
+      const letters = pairs.map(p => p[1]);
+      const order = (t.rankingPref || []).map(n => byName[n]).filter(Boolean);
+      for (const l of letters) if (!order.includes(l)) order.push(l);
+      return JSON.stringify({ ranking: order, why: bot + ' scripted aggregate vote' });
+    }
+    if (!/Reply with ONLY a single JSON object/.test(prompt)) return script.answer + attNote();
+    if (script.judgeReply) return script.judgeReply; // a scripted round-2 reply (refusal, chatter)
+    if (script.ballotRefusal) return script.answer; // this bot refuses the group round too
+    const pairs = [...prompt.matchAll(/### ([^\n]+) \(Response ([A-Z])\)/g)].map(m => [m[1], m[2]]);
+    const byName = Object.fromEntries(pairs.map(([n, l]) => [n.replace(/^Mock /i, '').toLowerCase().trim(), l]));
+    const letters = pairs.map(p => p[1]);
+    const order = (t.rankingPref || []).map(n => byName[n]).filter(Boolean);
+    for (const l of letters) if (!order.includes(l)) order.push(l);
+    const aspects = (t.aspects || []).map(a => ({
+      aspect: a.aspect, answer: a.answer, agreement: a.agreement,
+      sources: [order[0]],
+      stances: Object.entries(a.stanceByBot).map(([n, stance]) => ({ response: byName[n], stance })).filter(s => s.response),
+    }));
+    const verdicts = Object.entries(t.verdictByBot || {}).map(([n, conclusion]) =>
+      ({ response: byName[n], conclusion, reasoning: conclusion === 'same-reasoning-differs' ? 'different' : 'same' }))
+      .map(v => ({ ...v, conclusion: v.conclusion === 'same-reasoning-differs' ? 'same' : v.conclusion }))
+      .filter(v => v.response);
+    const divergences = (t.divergences || []).map(d => ({
+      point: d.point, level: 'conclusion', cause: d.cause,
+      sides: d.sides.map(s2 => ({ letters: s2.bots.map(n => byName[n]).filter(Boolean), position: s2.position })),
+    }));
+    return JSON.stringify({ ranking: order, verdicts, divergences, aspects,
+      final_answer: (t.final_answer || 'scripted synthesis') + ' [' + order[0] + ']',
+      final_answer_sources: [order[0]], distinctions: [],
+      citations: t.citations || [], caveats: [] });
+  }
+
+  function replyFor(prompt) {
+    if (script) return scriptedReply(prompt);
+    // Round 3: rank the aggregates. Deterministic like the response ranking.
+    if (/AGGREGATE ANSWERS/.test(prompt)) {
+      const aggLetters = (prompt.match(/\(Aggregate ([A-Z])\)/g) || []).map(s => s.charAt(s.length - 2));
+      const order = (PREF[bot] || aggLetters).filter(l => aggLetters.includes(l));
+      for (const l of aggLetters) if (!order.includes(l)) order.push(l);
+      return JSON.stringify({ ranking: order, why: `${bot} judged citations and point strength` });
+    }
+    const isSynth = /several named AI assistants|Reply with ONLY a single JSON object/.test(prompt);
+    if (!isSynth) return `Answer from ${bot}: ` + prompt.slice(0, 60).replace(/\s+/g, ' ') + attNote();
+    const letters = (prompt.match(/\(Response ([A-Z])\)/g) || []).map(s => s.charAt(s.length - 2));
+    const order = (PREF[bot] || letters).filter(l => letters.includes(l));
+    for (const l of letters) if (!order.includes(l)) order.push(l);
+    // Verdicts: a response that names a different capital (an injected
+    // contradiction) is a conclusion dissent; everyone else agrees.
+    const blocks = prompt.split(/^### /m).slice(1);
+    const verdicts = letters.map((l) => {
+      const blk = blocks.find((b) => b.includes(`(Response ${l})`)) || '';
+      const dissent = /Lyon|Marseille/.test(blk) && !/Paris is/.test(blk);
+      return { response: l, conclusion: dissent ? 'different' : 'same', reasoning: 'same' };
+    });
+    const dissenters = verdicts.filter((v) => v.conclusion === 'different').map((v) => v.response);
+    const divergences = dissenters.length ? [{
+      point: 'Which city is the capital', level: 'conclusion',
+      sides: [{ letters: letters.filter((l) => !dissenters.includes(l)), position: 'Paris' },
+              { letters: dissenters, position: 'Lyon' }],
+      cause: 'model_divergence',
+    }] : [];
+    return JSON.stringify({
+      ranking: order,
+      verdicts,
+      divergences,
+      aspects: [
+        { aspect: "capital city", answer: "Paris", agreement: dissenters.length ? "majority" : "unanimous",
+          sources: [order[0], order[1]],
+          stances: letters.map((l) => ({ response: l, stance: dissenters.includes(l) ? 'oppose' : 'agree' })) },
+        { aspect: "country", answer: "France", agreement: "unanimous", sources: [order[1]],
+          stances: letters.map((l) => ({ response: l, stance: 'agree' })) }
+      ],
+      final_answer: `Synthesis by ${bot}: the capital of France is Paris [${order[0]}]. Confirmed independently [${order[1]}].`,
+      final_answer_sources: [order[0]],
+      distinctions: [{ point: 'Only response to add a verification tip', source: order[0] }],
+      citations: [
+        { cite: order[0], supports: 'primary identification of the capital' },
+        { cite: 'https://en.wikipedia.org/wiki/Paris', supports: 'background reference' }
+      ],
+      caveats: [`${bot} notes this is a mock answer`]
+    });
+  }
+
+  // think=ms: a "reasoning model" simulation. Before any reply text appears,
+  // the page shows ONLY a generic thinking badge + stop control for `think`
+  // ms -- the adapter's streaming selector (#stop) stays hidden, exactly the
+  // DeepSeek-R1 shape that used to read as "sent, reply never came". The
+  // army's generic-activity detector must keep waiting through it.
+  const thinkMs = Number(params.get('think') || 0);
+  let thought = false; // only the FIRST reply thinks, so multi-round runs stay fast
+  async function thinkPhase() {
+    if (!thinkMs || thought) return;
+    thought = true;
+    const badge = document.createElement('div');
+    badge.className = 'thinking-indicator';
+    badge.textContent = 'Reasoning…';
+    const tstop = document.createElement('button');
+    tstop.setAttribute('aria-label', 'Stop responding');
+    tstop.textContent = '◼';
+    document.body.append(badge, tstop);
+    await new Promise(r => setTimeout(r, thinkMs));
+    badge.remove(); tstop.remove();
+  }
+
+  async function stream(text) {
+    await thinkPhase();
+    const el = document.createElement('div');
+    el.className = failMode() === 'drift' ? 'markdown' : failMode() === 'nocapture' ? 'bubble-x' : 'assistant-msg';
+    log.appendChild(el);
+    // image=1: the reply is a generated picture and no text (the Gemini /
+    // Grok shape for "draw me ..." requests).
+    if (params.get('image') === '1' || failMode() === 'image') {
+      const im = document.createElement('img');
+      im.src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320"><rect width="320" height="320" fill="#ccc"/><circle cx="160" cy="160" r="90" fill="#555"/></svg>');
+      im.width = 320; im.height = 320;
+      el.appendChild(im);
+      return;
+    }
+    stopBtn.style.display = 'inline-block';
+    for (const ch of text) {
+      el.textContent += ch;
+      await new Promise(r => setTimeout(r, delay / 10));
+    }
+    stopBtn.style.display = 'none';
+  }
+
+  // altcomposer=1: the composer loses its adapter-known id (#composer ->
+  // #composer2) -- the site-redesign simulation. The army must FIND it by
+  // generic hunt (largest visible editable field, lower half of the page).
+  if (params.get('altcomposer') === '1') {
+    const c = document.getElementById('composer');
+    c.id = 'composer2';
+    c.style.cssText = 'width:100%;min-height:4rem;border:1px solid #999;padding:.5rem'; // keep its size without the #composer CSS
+    // Park some decoy editables ABOVE the fold so the hunt must choose well.
+    const decoy = document.createElement('input');
+    decoy.type = 'search'; decoy.style.cssText = 'position:fixed;top:4px;right:4px;width:260px';
+    document.body.prepend(decoy);
+  }
+
+  // hostile=2: the Send button is inert; only Enter submits (redesigned-UI sim).
+  const deadSend = params.get('hostile') === '2';
+
+  // dialog=1: a "you're logged out" nag covers the page on load, and while it
+  // is open BOTH send paths are ignored -- exactly the real-site failure mode
+  // where an unexpected dialog silently eats the ask. The army's content
+  // script must dismiss it (allowlisted "Stay logged out") to get an answer.
+  let dialogOpen = false;
+  if (params.get('dialog') === '1') {
+    const ov = document.createElement('div');
+    ov.setAttribute('role', 'dialog');
+    ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:99';
+    ov.innerHTML = '<div style="background:#fff;padding:1.5rem;border-radius:8px"><p>You are logged out. Log in for the full experience.</p>' +
+      '<button id="nag-login">Log in</button> <button id="nag-dismiss">Stay logged out</button></div>';
+    document.body.appendChild(ov);
+    dialogOpen = true;
+    ov.querySelector('#nag-dismiss').addEventListener('click', () => { ov.remove(); dialogOpen = false; });
+  }
+  function banner(msg) {
+    const b = document.createElement('div');
+    b.setAttribute('role', 'alert');
+    b.textContent = msg;
+    document.body.appendChild(b);
+  }
+  async function doSend() {
+    const text = composer.innerText.trim();
+    if (!text) return;
+    const f = failMode();
+    if (f === 'deadsend') return;
+    if (f === 'toolong') { banner('Message exceeds 10,240 characters. Shorten it and try again.'); return; }
+    const u = document.createElement('div');
+    u.className = 'user-msg';
+    u.textContent = text;
+    log.appendChild(u);
+    composer.innerHTML = '';
+    await new Promise(r => setTimeout(r, 100));
+    if (f === 'ratelimit') { banner("You've reached your message limit. Try again later."); return; }
+    if (f === 'noreply') return;
+    // Refine asks (the front-desk prompt) are answered by the harness's
+    // /refine endpoint when it has one, so idea-navigation tests can return
+    // a different idea tree for every step (tests/e2e-ideas.mjs).
+    if (/front desk for a panel of AI assistants/.test(text)) {
+      const r = await fetch('/refine', { method: 'POST', body: text }).catch(() => null);
+      if (r && r.ok) { await stream(await r.text()); return; }
+    }
+    await stream(replyFor(text));
+  }
+  // failonce=1: the FIRST page-load swallows every send (click AND Enter) —
+  // the transient-failure simulation (reads as SUBMIT_IGNORED/SUBMIT_LOST).
+  // A reload — exactly what the army's automatic retry does by starting a
+  // fresh chat — behaves normally. The already-failed flag survives reload
+  // in localStorage, per bot.
+  let swallowSends = false;
+  if (params.get('failonce') === '1') {
+    const k = 'cba_failed_once_' + bot;
+    if (!localStorage.getItem(k)) { localStorage.setItem(k, '1'); swallowSends = true; }
+  }
+  document.getElementById('send').addEventListener('click', () => { if (dialogOpen || swallowSends) return; if (!deadSend) doSend(); });
+  composer.addEventListener('keydown', (e) => { if (dialogOpen || swallowSends) return; if (e.key === 'Enter') doSend(); });
+</script>

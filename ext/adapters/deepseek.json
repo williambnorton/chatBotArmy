@@ -1,0 +1,27 @@
+{
+  "id": "deepseek",
+  "label": "DeepSeek",
+  "home": "https://chat.deepseek.com/",
+  "match": [
+    "https://chat.deepseek.com/*"
+  ],
+  "verified": false,
+  "input": {
+    "selector": "textarea#chat-input, textarea",
+    "kind": "auto"
+  },
+  "submit": {
+    "selector": "button[type='submit'], div[role='button'][aria-label*='Send'], button[aria-label*='Send']"
+  },
+  "streaming": {
+    "selector": "button[aria-label*='Stop'], button[aria-label*='stop']"
+  },
+  "response": {
+    "selector": "[class*='markdown'], .prose, [class*='message-content'], [class*='response']",
+    "pick": "last"
+  },
+  "settleMs": 2000,
+  "timeoutMs": 150000,
+  "notes": "NOT live-verified. Availability detection works via the generic composer probe; run selectors need the README repair loop.",
+  "maxPromptChars": 30000
+}

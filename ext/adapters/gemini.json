@@ -1,0 +1,28 @@
+{
+  "id": "gemini",
+  "label": "Gemini",
+  "home": "https://gemini.google.com/app",
+  "match": [
+    "https://gemini.google.com/*"
+  ],
+  "verified": true,
+  "input": {
+    "selector": "rich-textarea .ql-editor",
+    "kind": "contenteditable"
+  },
+  "submit": {
+    "selector": "button[aria-label='Send message'], button[aria-label*='Send'], button.send-button, button[mat-icon-button][aria-label*='end'], button[data-test-id='send-button']"
+  },
+  "streaming": {
+    "selector": "button[aria-label='Stop response'], button[aria-label*='Stop']"
+  },
+  "response": {
+    "selector": "message-content",
+    "pick": "last"
+  },
+  "settleMs": 2000,
+  "timeoutMs": 150000,
+  "notes": "Live-verified 2026-08: Gemini ignores ALL synthetic submit (click, pointer sequence, Enter); only an OS-trusted click sends. No debugger permission is used: on SUBMIT_IGNORED the army fronts the tab with the prompt already typed (manual assist) and keeps listening until the round deadline — a hand-click on Send is captured as 'manual-send'. Send button (aria-label='Send message') renders only after text is entered. Response re-verified 2026-11-16 by DOM probe of a real conversation: message-content holds exactly the reply text. The old list also matched model-response, whose text adds the 'Gemini said' label, source chips and (when the tab is not rendered) icon names; pick-longest always chose it. Each turn sits in a content-visibility:auto container, so innerText is EMPTY for turns that are off screen; textContent still has the text.",
+  "trustedClickRequired": true,
+  "maxPromptChars": 30000
+}

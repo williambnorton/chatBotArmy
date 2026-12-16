@@ -1,0 +1,16 @@
+{
+  "adapters": [
+    "chatgpt.json",
+    "gemini.json",
+    "claude.json",
+    "deepseek.json",
+    "grok.json",
+    "mistral.json",
+    "copilot.json",
+    "perplexity.json",
+    "mock-alpha.json",
+    "mock-bravo.json",
+    "mock-charlie.json",
+    "mock-delta.json"
+  ]
+}
