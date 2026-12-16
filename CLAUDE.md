@@ -11,10 +11,22 @@ Work is DONE only when all of these have happened, in order:
    features = minor).
 3. **BUGS.md changelog entry** — what changed, why, and the verification
    evidence (test counts, eval correlations).
-4. **Commit** with a message of the form `vX.Y.Z: one-line summary` and a
+4. **Docs updated — the portal reads them.** A dedicated website thread
+   keeps the portal in sync from `docs/` (contract: `docs/PORTAL-GUIDE.md`).
+   For every user-visible change, in the same commit:
+   - `docs/CHANGELOG.md`: add a user-facing entry (plain words, no test
+     evidence — that stays in BUGS.md).
+   - `docs/FEATURES.md`: add a section for a new feature (stable heading,
+     `Status:` line), update the section a change alters, mark removals
+     `Status: removed` — never delete or reword a heading.
+   - Bump `updated:` and `app_version:` in the front-matter of every
+     docs/ file touched; README.md when the process or visuals changed.
+   Internal-only changes (refactors, test infra) skip docs but still get
+   a BUGS.md line.
+5. **Commit** with a message of the form `vX.Y.Z: one-line summary` and a
    short body listing the changes. Commit ONLY when the tree builds and the
    tests above are green — never commit red.
-5. **Push to GitHub** (`origin` = https://github.com/williambnorton/chatBotArmy.git).
+6. **Push to GitHub** (`origin` = https://github.com/williambnorton/chatBotArmy.git).
    Claude's sandbox has no GitHub credentials: ATTEMPT the push; when it
    fails with an auth error, say so and hand off — Bill pushes from the Mac
    (`git push` in Terminal or GitHub Desktop). Never store or ask for a
