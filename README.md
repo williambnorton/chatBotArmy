@@ -6,6 +6,9 @@ their answers into the best answer they can muster, then having every bot
 vote on the strength of the aggregates. Runs entirely inside Chrome — no
 server, no Docker. Same install on Windows, macOS, and Linux.
 
+![The ChatBot Army answer: the consensus coin with answer spread and positions aligned, the consensus answer with per-claim backing tags, the aspect strip and the verdict bar](docs/img/ui-tour-2-answer.png)
+*A finished run (demo data). See the [walkthrough](docs/WALKTHROUGH.md) for one real run end to end, and the [UI tour](docs/UI-TOUR.md) for every panel.*
+
 ## The process, step by step
 
 **Step 0 · Dispatch.** Type the question. Optionally attach evidence — drag

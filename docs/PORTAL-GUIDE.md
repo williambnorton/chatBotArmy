@@ -30,6 +30,9 @@ for facts that these files state.
    judging, election) and the design specs for the visuals. Use it for the
    "How it works" page.
 6. `vision.md` — roadmap/philosophy, for an "About / Vision" page.
+7. `docs/UI-TOUR.md` — the console panel by panel (dispatch, answer, consensus
+   coin, outliers, spotlight) on a scripted demo run, images
+   `docs/img/ui-tour-*.png`. Use it under "See it work" after the walkthrough.
 
 `BUGS.md` is the DEVELOPER log (forensics, eval numbers, test evidence). Do
 not publish it; cite it only if a changelog entry explicitly points there.
