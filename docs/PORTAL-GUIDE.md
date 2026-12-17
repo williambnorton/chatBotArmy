@@ -23,10 +23,13 @@ for facts that these files state.
    marked Removed) so portal pages can anchor to them.
 3. `docs/CHANGELOG.md` — user-facing release notes, newest first, one `##`
    per version. Portal "What's new" comes from here verbatim.
-4. `README.md` — the long-form explanation of the process (three rounds,
+4. `docs/WALKTHROUGH.md` — one real run in five captioned screenshots
+   (`docs/img/walkthrough-*.png`). This is the "See it work" page; captions
+   publish as-is, alt text is provided on every image.
+5. `README.md` — the long-form explanation of the process (three rounds,
    judging, election) and the design specs for the visuals. Use it for the
    "How it works" page.
-5. `vision.md` — roadmap/philosophy, for an "About / Vision" page.
+6. `vision.md` — roadmap/philosophy, for an "About / Vision" page.
 
 `BUGS.md` is the DEVELOPER log (forensics, eval numbers, test evidence). Do
 not publish it; cite it only if a changelog entry explicitly points there.
