@@ -32,6 +32,11 @@ Work is DONE only when all of these have happened, in order:
    (`git push` in Terminal or GitHub Desktop). Never store or ask for a
    token in chat; if Bill wants Claude to push directly he will provide
    credentials to the environment himself.
+   Hand-off push commands MUST include, before `git push`:
+   `git config http.postBuffer 157286400`
+   (Bill's macOS git returns HTTP 400 on packs over ~1 MB — screenshots and
+   images trip it; the line is harmless when already set. Drop it only once
+   Bill confirms he has run `git config --global http.postBuffer 157286400`.)
 
 ## Test infra (Linux sandbox)
 - Playwright lives in `~/pwtest`; run with `LD_LIBRARY_PATH=~/lib xvfb-run -a`.
